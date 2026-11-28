@@ -94,3 +94,18 @@ A	tools/export_models.gd.uid
 ```
  10 files changed, 3667 insertions(+), 9 deletions(-)
 Дальше: Особые враги: танк и быстрый
+
+## 2026-11-28 21:39 — Сохранение 2026-11-28 21:39
+Изменено:
+```
+A	scenes/models/pistol/barrel.tscn
+A	scenes/models/pistol/grip.tscn
+A	scenes/models/pistol/magazine.tscn
+A	scenes/models/pistol/slide.tscn
+M	scenes/models/pistol_model.tscn
+M	scripts/pistol.gd
+M	tools/export_models.gd
+A	tools/export_pistol_parts.gd
+A	tools/export_pistol_parts.gd.uid
+```
+ 9 files changed, 811 insertions(+), 512 deletions(-)

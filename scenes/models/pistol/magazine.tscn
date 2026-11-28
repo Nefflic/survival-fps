@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_17eem"]
+albedo_color = Color(0.12, 0.12, 0.13, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_e5rau"]
+size = Vector3(0.036, 0.15, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gdm68"]
+albedo_color = Color(0.2, 0.2, 0.22, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_odcsg"]
+size = Vector3(0.04, 0.012, 0.056)
+
+[node name="Magazine" type="Node3D" unique_id=1716666166]
+
+[node name="Body" type="MeshInstance3D" parent="." unique_id=2100480695]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.01, 0)
+material_override = SubResource("StandardMaterial3D_17eem")
+mesh = SubResource("BoxMesh_e5rau")
+
+[node name="FloorPlate" type="MeshInstance3D" parent="." unique_id=328642166]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.091, 0)
+material_override = SubResource("StandardMaterial3D_gdm68")
+mesh = SubResource("BoxMesh_odcsg")
