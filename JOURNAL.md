@@ -69,3 +69,11 @@ D	.godot/uid_cache.bin
 ```
  22 files changed, 1 insertion(+), 112 deletions(-)
 Дальше: Урон по частям тела
+
+## 2026-11-28 21:04 — Сохранение 2026-11-28 21:04
+Изменено:
+```
+M	scripts/enemy.gd
+M	scripts/pistol.gd
+```
+ 2 files changed, 173 insertions(+), 2 deletions(-)

@@ -136,7 +136,10 @@ func fire() -> void:
     if not hit.is_empty():
         var target := hit["collider"] as Node
         if target != null and target.has_meta("target_hp"):
-            var hp: float = float(target.get_meta("target_hp")) - damage
+            var dealt: float = damage
+            if target.has_method("register_hit"):
+                dealt = damage * float(target.call("register_hit", hit["position"], damage))
+            var hp: float = float(target.get_meta("target_hp")) - dealt
             target.set_meta("target_hp", hp)
             feedback_label.text = "Попадание | Осталось HP: %.0f" % maxf(0.0, hp)
             if hp <= 0.0:
