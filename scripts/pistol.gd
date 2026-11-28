@@ -36,6 +36,16 @@ const RELOAD_ROLL_DEGREES: float = -22.0
 const RELOAD_YAW_DEGREES: float = 12.0
 const AIM_PITCH_DEGREES: float = 0.5
 var aim_blend: float = 0.0
+const RECOIL_ANGLE_DEGREES: float = 40.0
+const RECOIL_HIP_MIN_DEGREES: float = 1.8
+const RECOIL_HIP_MAX_DEGREES: float = 3.2
+const RECOIL_AIM_MIN_DEGREES: float = 0.5
+const RECOIL_AIM_MAX_DEGREES: float = 0.9
+const RECOIL_RECOVERY_RATE: float = 5.0
+const RECOIL_RECOVERY_SHARE: float = 0.5
+var recoil_debt: Vector2 = Vector2.ZERO
+var weapon_kick: Vector3 = Vector3.ZERO
+var weapon_kick_velocity: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
@@ -104,6 +114,7 @@ func _physics_process(delta: float) -> void:
 		else Vector3(0.28, -0.25, -0.55)
 	update_wall_pose(delta, gun_position)
 	update_slide(delta)
+	update_recoil(delta)
 	update_reload_pose(delta)
 
 	if shot_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -174,12 +185,8 @@ func fire() -> void:
 				feedback_label.text = "Мишень уничтожена"
 			feedback_remaining = 0.8
 
-	camera.rotation.x = clampf(
-		camera.rotation.x + deg_to_rad(0.6 if aiming else 1.2),
-		deg_to_rad(-89.0),
-		deg_to_rad(89.0)
-	)
-	weapon_mesh.position.z += 0.06
+	apply_recoil()
+	weapon_mesh.position.z += 0.05 if aiming else 0.1
 
 
 func make_target(at: Vector3) -> void:
@@ -448,9 +455,9 @@ func update_reload_pose(delta: float) -> void:
 	)
 
 	var blend := minf(1.0, delta * 20.0)
-	weapon_mesh.rotation.z = lerpf(weapon_mesh.rotation.z, roll, blend)
-	weapon_mesh.rotation.y = lerpf(weapon_mesh.rotation.y, yaw, blend)
-	weapon_mesh.rotation.x += pitch
+	weapon_mesh.rotation.z = lerpf(weapon_mesh.rotation.z, roll + weapon_kick.z, blend)
+	weapon_mesh.rotation.y = lerpf(weapon_mesh.rotation.y, yaw + weapon_kick.y, blend)
+	weapon_mesh.rotation.x += pitch + weapon_kick.x
 
 	if mag_node == null:
 		return
@@ -470,3 +477,42 @@ func update_reload_pose(delta: float) -> void:
 		mag_rest.basis,
 		mag_rest.origin + mag_rest.basis * Vector3(0.0, -distance, 0.0)
 	)
+
+
+func apply_recoil() -> void:
+	var low: float = RECOIL_AIM_MIN_DEGREES if aiming else RECOIL_HIP_MIN_DEGREES
+	var high: float = RECOIL_AIM_MAX_DEGREES if aiming else RECOIL_HIP_MAX_DEGREES
+	var strength := deg_to_rad(randf_range(low, high))
+	var angle := deg_to_rad(randf_range(-RECOIL_ANGLE_DEGREES, RECOIL_ANGLE_DEGREES))
+	var side := sin(angle)
+	var kick := Vector2(side, cos(angle)) * strength
+
+	camera.rotation.x = clampf(
+		camera.rotation.x + kick.y, deg_to_rad(-89.0), deg_to_rad(89.0)
+	)
+	player.rotate_y(-kick.x)
+	recoil_debt += kick
+
+	var visual_scale: float = 0.3 if aiming else 1.0
+	weapon_kick_velocity += Vector3(
+		deg_to_rad(randf_range(55.0, 85.0)),
+		-side * deg_to_rad(60.0),
+		-side * deg_to_rad(90.0)
+	) * visual_scale
+
+
+func update_recoil(delta: float) -> void:
+	weapon_kick_velocity += (-weapon_kick * 180.0 - weapon_kick_velocity * 12.0) * delta
+	weapon_kick += weapon_kick_velocity * delta
+
+	if recoil_debt.length() < 0.00005:
+		recoil_debt = Vector2.ZERO
+		return
+
+	var step := recoil_debt * minf(1.0, delta * RECOIL_RECOVERY_RATE)
+	recoil_debt -= step
+	var back := step * RECOIL_RECOVERY_SHARE
+	camera.rotation.x = clampf(
+		camera.rotation.x - back.y, deg_to_rad(-89.0), deg_to_rad(89.0)
+	)
+	player.rotate_y(back.x)

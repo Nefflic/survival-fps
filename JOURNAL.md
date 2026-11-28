@@ -133,3 +133,12 @@ A	tools/export_pistol_stage2.gd
 A	tools/export_pistol_stage2.gd.uid
 ```
  18 files changed, 864 insertions(+), 45 deletions(-)
+
+## 2026-11-29 00:33 — Сохранение 2026-11-29 00:33
+Изменено:
+```
+M	scripts/menu.gd
+M	scripts/pistol.gd
+M	scripts/player.gd
+```
+ 3 files changed, 302 insertions(+), 26 deletions(-)

@@ -13,6 +13,7 @@ var lean_roll: float = 0.0
 var bob_phase: float = 0.0
 var bob_speed: float = 0.0
 var breath_time: float = 0.0
+const BOB_BASE_SCALE: float = 1.5
 
 
 func _ready() -> void:
@@ -114,7 +115,7 @@ func update_lean(delta: float) -> void:
 	lean_x = lerpf(lean_x, lean * 0.4 * allowed, blend)
 	lean_roll = lerpf(lean_roll, -lean * deg_to_rad(10.0) * allowed, blend)
 
-	var factor: float = float(Engine.get_meta("bob_factor", 1.0))
+	var factor: float = float(Engine.get_meta("bob_factor", 1.0)) * BOB_BASE_SCALE
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
 	var walking := is_on_floor() and flat_speed > 0.5 \
 		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
