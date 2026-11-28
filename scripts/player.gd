@@ -13,6 +13,7 @@ var lean_roll: float = 0.0
 var bob_phase: float = 0.0
 var bob_speed: float = 0.0
 var breath_time: float = 0.0
+var sprinting: bool = false
 const BOB_BASE_SCALE: float = 1.5
 
 
@@ -79,6 +80,7 @@ func _physics_process(delta: float) -> void:
 
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
+	sprinting = speed == run_speed and movement != Vector2.ZERO
 
 	if not is_on_floor():
 		velocity.y -= 18.0 * delta

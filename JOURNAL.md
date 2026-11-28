@@ -142,3 +142,11 @@ M	scripts/pistol.gd
 M	scripts/player.gd
 ```
  3 files changed, 302 insertions(+), 26 deletions(-)
+
+## 2026-11-29 00:36 — Сохранение 2026-11-29 00:36
+Изменено:
+```
+M	scripts/pistol.gd
+M	scripts/player.gd
+```
+ 2 files changed, 62 insertions(+), 5 deletions(-)

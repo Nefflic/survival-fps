@@ -46,6 +46,9 @@ const RECOIL_RECOVERY_SHARE: float = 0.5
 var recoil_debt: Vector2 = Vector2.ZERO
 var weapon_kick: Vector3 = Vector3.ZERO
 var weapon_kick_velocity: Vector3 = Vector3.ZERO
+var sprint_blend: float = 0.0
+var motion_offset: Vector3 = Vector3.ZERO
+var motion_rot: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
@@ -108,16 +111,22 @@ func _physics_process(delta: float) -> void:
 
 	aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
 		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if bool(player.get("sprinting")):
+		aiming = false
 
 	camera.fov = move_toward(camera.fov, 65.0 if aiming else 85.0, 100.0 * delta)
 	var gun_position := Vector3(0.0, -0.0593, -0.5) if aiming \
 		else Vector3(0.28, -0.25, -0.55)
+	update_motion(delta)
 	update_wall_pose(delta, gun_position)
 	update_slide(delta)
 	update_recoil(delta)
 	update_reload_pose(delta)
 
-	if shot_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if shot_requested and sprint_blend > 0.35 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		feedback_label.text = "На бегу стрелять нельзя"
+		feedback_remaining = 0.6
+	elif shot_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if cooldown <= 0.0 and reload_remaining <= 0.0:
 			if ammo > 0:
 				fire()
@@ -239,7 +248,7 @@ func update_wall_pose(delta: float, normal_position: Vector3) -> void:
 
 	var raised_position := Vector3(0.14, -0.18, -0.14)
 	var target_position := normal_position.lerp(raised_position, wall_amount)
-	target_position += reload_offset
+	target_position += reload_offset + motion_offset
 
 	weapon_mesh.position = weapon_mesh.position.lerp(
 		target_position, minf(1.0, delta * 18.0)
@@ -455,9 +464,9 @@ func update_reload_pose(delta: float) -> void:
 	)
 
 	var blend := minf(1.0, delta * 20.0)
-	weapon_mesh.rotation.z = lerpf(weapon_mesh.rotation.z, roll + weapon_kick.z, blend)
-	weapon_mesh.rotation.y = lerpf(weapon_mesh.rotation.y, yaw + weapon_kick.y, blend)
-	weapon_mesh.rotation.x += pitch + weapon_kick.x
+	weapon_mesh.rotation.z = lerpf(weapon_mesh.rotation.z, roll + weapon_kick.z + motion_rot.z, blend)
+	weapon_mesh.rotation.y = lerpf(weapon_mesh.rotation.y, yaw + weapon_kick.y + motion_rot.y, blend)
+	weapon_mesh.rotation.x += pitch + weapon_kick.x + motion_rot.x
 
 	if mag_node == null:
 		return
@@ -516,3 +525,49 @@ func update_recoil(delta: float) -> void:
 		camera.rotation.x - back.y, deg_to_rad(-89.0), deg_to_rad(89.0)
 	)
 	player.rotate_y(back.x)
+
+
+func update_motion(delta: float) -> void:
+	var slider: float = float(Engine.get_meta("bob_factor", 1.0))
+	var factor: float = slider * 1.5
+	var phase: float = float(player.get("bob_phase"))
+	var walk_speed_now: float = float(player.get("bob_speed"))
+	var breath: float = float(player.get("breath_time"))
+	var sprinting_now: bool = bool(player.get("sprinting"))
+
+	sprint_blend = move_toward(sprint_blend, 1.0 if sprinting_now else 0.0, delta * 7.0)
+
+	var moving := clampf(walk_speed_now / 2.0, 0.0, 1.0)
+	var idle := 1.0 - moving
+	var steady := 1.0 - 0.7 * aim_blend
+	var walk := moving * (1.0 - sprint_blend) * steady * factor
+	var rest := idle * steady * factor
+
+	var step_bounce := sin(phase * 2.0 + 0.8)
+	var breath_y := sin(breath * 1.6 + 0.3)
+	var breath_x := sin(breath * 0.9 + 0.5)
+
+	var pos := Vector3(
+		sin(phase) * 0.012 * walk + breath_x * 0.002 * rest,
+		step_bounce * 0.007 * walk + breath_y * 0.003 * rest,
+		0.0
+	)
+	var rot := Vector3(
+		step_bounce * deg_to_rad(0.9) * walk + breath_y * deg_to_rad(0.45) * rest,
+		sin(phase) * deg_to_rad(1.2) * walk + breath_x * deg_to_rad(0.35) * rest,
+		sin(phase) * deg_to_rad(1.8) * walk + sin(breath * 1.1 + 1.0) * deg_to_rad(0.4) * rest
+	)
+
+	pos += Vector3(
+		sin(phase) * 0.035 * slider,
+		-0.09 + sin(phase * 2.0) * 0.012 * slider,
+		0.03
+	) * sprint_blend
+	rot += Vector3(
+		deg_to_rad(-45.0),
+		sin(phase) * deg_to_rad(9.0) * slider,
+		sin(phase) * deg_to_rad(7.0) * slider
+	) * sprint_blend
+
+	motion_offset = pos
+	motion_rot = rot
