@@ -139,9 +139,12 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= 18.0 * delta
 
+	apply_behavior(delta)
 	move_and_slide()
+	remove_sway()
 	animate(delta)
 	animate_joints()
+	apply_pose_effects(delta)
 
 
 func attack_player() -> void:
@@ -645,3 +648,126 @@ func animate_joints() -> void:
 		elbows[i].rotation.x = elbow_bend
 		if wrists[i] != null:
 			wrists[i].rotation.x = wrist_bend
+
+
+var dash_state: int = 0
+var dash_timer: float = 0.0
+var dash_cooldown: float = 0.0
+var dash_rolled: bool = false
+var weave_time: float = 0.0
+var weave_rate: float = 0.0
+var weave_phase: float = 0.0
+var sway_roll: float = 0.0
+var sway_yaw: float = 0.0
+var sway_lift: float = 0.0
+var crouch_amount: float = 0.0
+
+
+func apply_behavior(delta: float) -> void:
+	dash_cooldown = maxf(0.0, dash_cooldown - delta)
+	weave_time += delta
+	if weave_rate == 0.0:
+		weave_rate = randf_range(3.1, 5.2)
+		weave_phase = randf() * TAU
+
+	if not is_instance_valid(player):
+		return
+
+	var to_player := player.global_position - global_position
+	to_player.y = 0.0
+	var distance := to_player.length()
+
+	var foot_hurt := cached_level("leg_0") >= 1 or cached_level("leg_1") >= 1
+	var crippled := crawling or foot_hurt
+
+	if distance > 7.0:
+		dash_rolled = false
+
+	if crippled or not sees_player:
+		dash_state = 0
+	elif (
+		dash_state == 0
+		and not dash_rolled
+		and dash_cooldown <= 0.0
+		and distance <= 5.0
+		and distance > attack_range + 0.5
+	):
+		dash_rolled = true
+		if randf() < 0.3:
+			dash_state = 1
+			dash_timer = 0.3
+
+	if dash_state == 1:
+		dash_timer -= delta
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if dash_timer <= 0.0:
+			dash_state = 2
+			dash_timer = 1.5
+	elif dash_state == 2:
+		dash_timer -= delta
+		velocity.x *= 2.0
+		velocity.z *= 2.0
+		if dash_timer <= 0.0 or distance <= attack_range + 0.2:
+			dash_state = 0
+			dash_cooldown = 6.0
+
+	if dash_state == 0 and sees_player and not crawling and distance > 2.0 and distance < 12.0:
+		var flat := Vector3(velocity.x, 0.0, velocity.z)
+		var flat_speed := flat.length()
+		if flat_speed > 0.1:
+			var side := Vector3(-flat.z, 0.0, flat.x).normalized()
+			var amount := 0.5 * (0.5 if foot_hurt else 1.0)
+			var fade := clampf((distance - 2.0) / 2.0, 0.0, 1.0)
+			var wave := sin(weave_time * weave_rate + weave_phase)
+			var steered := (flat + side * flat_speed * amount * wave * fade).normalized() * flat_speed
+			velocity.x = steered.x
+			velocity.z = steered.z
+
+
+func remove_sway() -> void:
+	if body_root == null:
+		return
+	body_root.rotation.z -= sway_roll
+	body_root.rotation.y -= sway_yaw
+	body_root.position.y -= sway_lift
+	sway_roll = 0.0
+	sway_yaw = 0.0
+	sway_lift = 0.0
+
+
+func apply_pose_effects(delta: float) -> void:
+	if body_root == null or legs.size() < 2 or arms.size() < 2:
+		return
+
+	var crouch_target := 1.0 if dash_state == 1 else 0.0
+	crouch_amount = move_toward(crouch_amount, crouch_target, delta * 6.0)
+
+	if crouch_amount > 0.0:
+		var c := smoothstep(0.0, 1.0, crouch_amount)
+		body_root.position.y = lerpf(body_root.position.y, -0.28, c)
+		body_root.rotation.x = lerpf(body_root.rotation.x, -0.45, c)
+		for i in range(2):
+			legs[i].rotation.x = lerpf(legs[i].rotation.x, 1.0, c)
+			arms[i].rotation.x = lerpf(arms[i].rotation.x, 1.3, c)
+			if i < knees.size() and knees[i] != null:
+				knees[i].rotation.x = lerpf(knees[i].rotation.x, -2.0, c)
+			if i < ankles.size() and ankles[i] != null:
+				ankles[i].rotation.x = lerpf(ankles[i].rotation.x, 0.6, c)
+	elif dash_state == 2:
+		body_root.rotation.x = lerpf(body_root.rotation.x, -0.3, 0.4)
+		for i in range(2):
+			arms[i].rotation.x = lerpf(arms[i].rotation.x, 1.25, 0.4)
+
+	if crawling:
+		return
+
+	var moving := Vector3(velocity.x, 0.0, velocity.z).length()
+	var drive := clampf(moving / maxf(base_speed, 0.1), 0.0, 1.0)
+	var weight := (1.0 - crouch_amount) * drive
+	sway_roll = sin(walk_phase) * deg_to_rad(3.5) * weight
+	sway_yaw = cos(walk_phase) * deg_to_rad(4.0) * weight
+	sway_lift = absf(sin(walk_phase)) * 0.03 * weight
+	body_root.rotation.z += sway_roll
+	body_root.rotation.y += sway_yaw
+	body_root.position.y += sway_lift

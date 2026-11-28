@@ -170,3 +170,11 @@ M	scripts/enemy.gd
 M	tools/split_enemy_limbs.gd
 ```
  3 files changed, 319 insertions(+), 136 deletions(-)
+
+## 2026-11-29 01:42 — Шанс рывка зомби 30%
+Изменено:
+```
+M	scripts/enemy.gd
+```
+ 1 file changed, 126 insertions(+)
+Дальше: Поведение зомби при травмах
