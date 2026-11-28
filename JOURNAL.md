@@ -161,3 +161,12 @@ A	tools/split_enemy_limbs.gd
 A	tools/split_enemy_limbs.gd.uid
 ```
  5 files changed, 600 insertions(+), 81 deletions(-)
+
+## 2026-11-29 01:37 — Сохранение 2026-11-29 01:37
+Изменено:
+```
+M	scenes/models/enemy_model.tscn
+M	scripts/enemy.gd
+M	tools/split_enemy_limbs.gd
+```
+ 3 files changed, 319 insertions(+), 136 deletions(-)

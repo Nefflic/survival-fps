@@ -2,16 +2,16 @@ extends SceneTree
 
 const MODEL_PATH := "res://scenes/models/enemy_model.tscn"
 
-# имя, верх, низ (от сустава вниз), ширина, глубина, сдвиг вперёд
-const ARM_PARTS := [
-    ["Shoulder", 0.0, 0.18, 0.15, 0.15, 0.0],
-    ["Forearm", 0.18, 0.34, 0.13, 0.13, 0.0],
-    ["Hand", 0.34, 0.5, 0.12, 0.12, 0.0],
+# сустав (пусто у первого), меш, длина, ширина, глубина, сдвиг вперёд
+const ARM_CHAIN := [
+    ["", "Shoulder", 0.18, 0.14, 0.14, 0.0],
+    ["Elbow", "Forearm", 0.16, 0.14, 0.14, 0.0],
+    ["Wrist", "Hand", 0.16, 0.14, 0.14, 0.0],
 ]
-const LEG_PARTS := [
-    ["Thigh", 0.0, 0.29, 0.18, 0.2, 0.0],
-    ["Shin", 0.29, 0.6, 0.16, 0.18, 0.0],
-    ["Foot", 0.6, 0.75, 0.16, 0.3, -0.05],
+const LEG_CHAIN := [
+    ["", "Thigh", 0.29, 0.17, 0.19, 0.0],
+    ["Knee", "Shin", 0.31, 0.17, 0.19, 0.0],
+    ["Ankle", "Foot", 0.15, 0.17, 0.3, -0.05],
 ]
 
 
@@ -23,7 +23,6 @@ func _init() -> void:
         return
 
     var root := packed.instantiate() as Node3D
-    var changed := 0
 
     for limb_name in ["ArmL", "ArmR", "LegL", "LegR"]:
         var limb := root.get_node_or_null(String(limb_name)) as Node3D
@@ -33,50 +32,66 @@ func _init() -> void:
             quit(1)
             return
 
-        if limb.get_node_or_null("Hand") != null or limb.get_node_or_null("Foot") != null:
-            print("Уже разделено: ", limb_name)
-            continue
-
-        var old_mesh := limb.get_node_or_null("Mesh") as MeshInstance3D
-        if old_mesh == null:
-            push_error("В " + String(limb_name) + " нет узла Mesh")
-            root.free()
-            quit(1)
-            return
-
         var color := Color(0.7, 0.78, 0.5)
-        var old_material := old_mesh.material_override as StandardMaterial3D
-        if old_material != null:
-            color = old_material.albedo_color
-        limb.remove_child(old_mesh)
-        old_mesh.free()
+        var stack: Array[Node] = [limb]
+        while not stack.is_empty():
+            var current: Node = stack.pop_back()
+            if current is MeshInstance3D:
+                var found := (current as MeshInstance3D).material_override as StandardMaterial3D
+                if found != null:
+                    color = found.albedo_color
+                    break
+            stack.append_array(current.get_children())
 
-        var parts: Array = ARM_PARTS if String(limb_name).begins_with("Arm") else LEG_PARTS
-        for part in parts:
-            var top := float(part[1])
-            var bottom := float(part[2])
+        for child in limb.get_children():
+            limb.remove_child(child)
+            child.free()
 
+        var chain: Array = ARM_CHAIN if String(limb_name).begins_with("Arm") else LEG_CHAIN
+        var parent: Node3D = limb
+        var previous_length := 0.0
+        var previous_width := 0.14
+        var previous_depth := 0.14
+
+        for entry in chain:
+            var joint_name := String(entry[0])
+            if joint_name != "":
+                var joint := Node3D.new()
+                joint.name = joint_name
+                joint.position = Vector3(0.0, -previous_length, 0.0)
+                parent.add_child(joint)
+                joint.owner = root
+                parent = joint
+
+                var cube := MeshInstance3D.new()
+                cube.name = joint_name + "Joint"
+                var cube_mesh := BoxMesh.new()
+                cube_mesh.size = Vector3(previous_width, previous_width, previous_depth)
+                cube.mesh = cube_mesh
+                var cube_material := StandardMaterial3D.new()
+                cube_material.albedo_color = color
+                cube.material_override = cube_material
+                joint.add_child(cube)
+                cube.owner = root
+
+            var length := float(entry[2])
             var mesh := BoxMesh.new()
-            mesh.size = Vector3(float(part[3]), bottom - top, float(part[4]))
+            mesh.size = Vector3(float(entry[3]), length, float(entry[4]))
 
             var material := StandardMaterial3D.new()
             material.albedo_color = color
 
             var node := MeshInstance3D.new()
-            node.name = String(part[0])
+            node.name = String(entry[1])
             node.mesh = mesh
             node.material_override = material
-            node.position = Vector3(0.0, -(top + bottom) * 0.5, float(part[5]))
-            limb.add_child(node)
+            node.position = Vector3(0.0, -length * 0.5, float(entry[5]))
+            parent.add_child(node)
             node.owner = root
 
-        changed += 1
-
-    if changed == 0:
-        print("Нечего менять.")
-        root.free()
-        quit()
-        return
+            previous_length = length
+            previous_width = float(entry[3])
+            previous_depth = float(entry[4])
 
     var new_scene := PackedScene.new()
     var pack_error := new_scene.pack(root)

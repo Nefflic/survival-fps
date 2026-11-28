@@ -141,6 +141,7 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	animate(delta)
+	animate_joints()
 
 
 func attack_player() -> void:
@@ -417,63 +418,64 @@ func build_hitboxes() -> void:
 		return
 
 	limb_nodes = {"arm_0": arms[0], "arm_1": arms[1], "leg_0": legs[0], "leg_1": legs[1]}
+	var paths := {
+		"shoulder": "Shoulder",
+		"forearm": "Elbow/Forearm",
+		"hand": "Elbow/Wrist/Hand",
+		"thigh": "Thigh",
+		"shin": "Knee/Shin",
+		"foot": "Knee/Ankle/Foot",
+	}
+	var joints := {
+		"forearm": "Elbow/ElbowJoint",
+		"hand": "Elbow/Wrist/WristJoint",
+		"shin": "Knee/KneeJoint",
+		"foot": "Knee/Ankle/AnkleJoint",
+	}
+
 	for limb_key in limb_nodes:
 		var limb_id := String(limb_key)
 		var limb := limb_nodes[limb_id] as Node3D
-		var is_arm := limb_id.begins_with("arm")
-		var width: float = 0.14 if is_arm else 0.18
-		var depth: float = 0.14 if is_arm else 0.2
-
-		var base_color := Color(0.7, 0.78, 0.5)
-		for child in limb.get_children():
-			if child is MeshInstance3D:
-				var old_mesh := child as MeshInstance3D
-				var old_material := old_mesh.material_override as StandardMaterial3D
-				if old_material != null:
-					base_color = old_material.albedo_color
-				limb.remove_child(old_mesh)
-				old_mesh.queue_free()
-				break
 
 		for entry in sections_for(limb_id):
 			var section_name := String(entry[0])
-			var top: float = entry[1]
-			var bottom: float = entry[2]
-			var length := bottom - top
 			var key := limb_id + ":" + section_name
-			var center := Vector3(0.0, -(top + bottom) * 0.5, 0.0)
+			var segment := limb.get_node_or_null(String(paths[section_name])) as MeshInstance3D
+			if segment == null:
+				push_warning("Нет сегмента модели для секции " + key)
+				continue
 
-			var box_mesh := BoxMesh.new()
-			box_mesh.size = Vector3(width, length, depth)
-			var material := StandardMaterial3D.new()
-			material.albedo_color = base_color
-			var mesh_node := MeshInstance3D.new()
-			mesh_node.mesh = box_mesh
-			mesh_node.material_override = material
-			mesh_node.position = center
-			limb.add_child(mesh_node)
+			var materials: Array = []
+			if segment.material_override != null:
+				materials.append(segment.material_override)
+			if joints.has(section_name):
+				var joint_mesh := limb.get_node_or_null(String(joints[section_name])) as MeshInstance3D
+				if joint_mesh != null and joint_mesh.material_override != null:
+					materials.append(joint_mesh.material_override)
 
-			var box_shape := BoxShape3D.new()
-			box_shape.size = Vector3(width + 0.06, length, depth + 0.06)
-			var shape_node := CollisionShape3D.new()
-			shape_node.shape = box_shape
+			section_materials[key] = materials
+			section_meshes[key] = segment
+			section_hp[key] = float(entry[3])
+
+			var box_size := Vector3(0.2, 0.2, 0.2)
+			if segment.mesh is BoxMesh:
+				box_size = (segment.mesh as BoxMesh).size + Vector3(0.06, 0.0, 0.06)
+
 			var area := Area3D.new()
 			area.collision_layer = 1 << 5
 			area.collision_mask = 0
 			area.monitoring = false
-			area.position = center
 			area.set_meta("hit_owner", self)
 			area.set_meta("hit_part", key)
-			area.add_child(shape_node)
-			limb.add_child(area)
 
-			section_hp[key] = float(entry[3])
-			section_materials[key] = material
-			section_meshes[key] = mesh_node
+			var shape_node := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = box_size
+			shape_node.shape = box
+			area.add_child(shape_node)
+			segment.add_child(area)
 			section_shapes[key] = shape_node
 
-	part_materials.erase("arms")
-	part_materials.erase("legs")
 	update_condition()
 
 
@@ -529,9 +531,12 @@ func lose_section(key: String) -> void:
 
 
 func tint_section(key: String) -> void:
-	var material := section_materials.get(key) as StandardMaterial3D
-	if material != null:
-		material.albedo_color = Color(0.6, 0.1, 0.1)
+	var entry: Variant = section_materials.get(key)
+	if entry == null:
+		return
+	var list: Array = entry if entry is Array else [entry]
+	for material in list:
+		(material as StandardMaterial3D).albedo_color = Color(0.6, 0.1, 0.1)
 
 
 func update_condition() -> void:
@@ -581,3 +586,62 @@ func apply_body_shape() -> void:
 		body_shape.height = 1.8
 		body_collision.rotation.x = 0.0
 		body_collision.position = Vector3(0.0, 0.9, 0.0)
+
+
+var elbows: Array[Node3D] = []
+var wrists: Array[Node3D] = []
+var knees: Array[Node3D] = []
+var ankles: Array[Node3D] = []
+var joints_ready: bool = false
+
+
+func collect_joints() -> void:
+	joints_ready = true
+	for arm_node in arms:
+		elbows.append(arm_node.get_node_or_null("Elbow") as Node3D)
+		wrists.append(arm_node.get_node_or_null("Elbow/Wrist") as Node3D)
+	for leg_node in legs:
+		knees.append(leg_node.get_node_or_null("Knee") as Node3D)
+		ankles.append(leg_node.get_node_or_null("Knee/Ankle") as Node3D)
+
+
+func animate_joints() -> void:
+	if body_root == null or arms.size() < 2 or legs.size() < 2:
+		return
+	if not joints_ready:
+		collect_joints()
+
+	var moving := Vector3(velocity.x, 0.0, velocity.z).length()
+	var legs_broken := broken.has("legs")
+	var arms_broken := broken.has("arms")
+	var drive := clampf(moving / maxf(base_speed, 0.1), 0.0, 1.0)
+	if legs_broken:
+		drive *= 0.5
+
+	var lunge := 0.0
+	if not arms_broken:
+		lunge = clampf((attack_cooldown - 0.6) / 0.4, 0.0, 1.0)
+
+	for i in range(mini(2, knees.size())):
+		if knees[i] == null:
+			continue
+		var phase := walk_phase + (0.0 if i == 0 else PI)
+		var bend := (0.08 + maxf(0.0, cos(phase)) * 0.95) * drive
+		if legs_broken:
+			bend += 0.25
+		knees[i].rotation.x = -bend
+		if ankles[i] != null:
+			ankles[i].rotation.x = (bend - legs[i].rotation.x) * 0.6
+
+	for i in range(mini(2, elbows.size())):
+		if elbows[i] == null:
+			continue
+		var side := 1.0 if i == 0 else -1.0
+		var elbow_bend := 0.15 - lunge * 0.12 + sin(walk_phase + side) * 0.08 * drive
+		var wrist_bend := -0.3 + sin(walk_phase - side * 0.9) * 0.12 * drive + lunge * 0.2
+		if arms_broken:
+			elbow_bend = 0.12
+			wrist_bend = 0.3
+		elbows[i].rotation.x = elbow_bend
+		if wrists[i] != null:
+			wrists[i].rotation.x = wrist_bend
