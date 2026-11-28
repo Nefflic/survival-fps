@@ -1,0 +1,42 @@
+
+## 2026-11-28 20:36 — Сохранение 2026-11-28 20:36
+Изменено:
+```
+A	.gitignore
+A	.godot/.gdignore
+A	.godot/editor/editor_layout.cfg
+A	.godot/editor/editor_script_doc_cache.res
+A	.godot/editor/editor_script_doc_cache.res-folding-a7de57390d6e786984ca20c70a831128.cfg
+A	.godot/editor/filesystem_cache10
+A	.godot/editor/filesystem_update4
+A	.godot/editor/main.tscn-folding-3ad5c15c4f3250da0cc7c1af1770d85f.cfg
+A	.godot/editor/project_metadata.cfg
+A	.godot/editor/script_editor_cache.cfg
+A	.godot/global_script_class_cache.cfg
+A	.godot/scene_groups_cache.cfg
+A	.godot/shader_cache/CanvasShaderGLES3/62d3fb1ce5918d1f76f44190a703d1573ec0f9383fd593fc52da070b218ec4d6/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
+A	.godot/shader_cache/CopyShaderGLES3/b55494a6452d5e240afa4d22f0077e6a1dc8d9020aa565aaf38df8b084fd6d13/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
+A	.godot/shader_cache/CubemapFilterShaderGLES3/533368139088aeda6f10a58bb7cd3b000a710b3f30d40dcb701f3484ce589a46/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
+A	.godot/shader_cache/FeedShaderGLES3/79b25c1e0d47ba67bbb4af56b3bd83a5df4936f349f90d92b414cd83510b6e86/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
+A	.godot/shader_cache/PostShaderGLES3/fcc11cb7be827483cafb24d4cf36723249e4dc7656f5636cf8c137c15d730821/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
+A	.godot/shader_cache/SceneShaderGLES3/59914dc28d6be4ee694fc9a603b9fc9c4e2fec2d5668339824a52a68a40554be/6bb7c9a2fd1c4a8fa77cb96555b9b4a720209981.cache
+A	.godot/shader_cache/SceneShaderGLES3/59914dc28d6be4ee694fc9a603b9fc9c4e2fec2d5668339824a52a68a40554be/a38af2d0725c8e99d8492f4c72736f24d6a54cc5.cache
+A	.godot/shader_cache/SceneShaderGLES3/59914dc28d6be4ee694fc9a603b9fc9c4e2fec2d5668339824a52a68a40554be/cafb1506f2db0c3681435e264aa18e216d1a7a40.cache
+A	.godot/shader_cache/SkyShaderGLES3/3bfd363fa3fd5aeae0b89debc1904d1230a02b051f3cf59568ba700d2ee80fe3/2c82eb5fea9b549e20c9f41e308abf9a4fc5d76f.cache
+A	.godot/uid_cache.bin
+A	project.godot
+A	scenes/main.tscn
+A	scripts/combat.gd
+A	scripts/combat.gd.uid
+A	scripts/enemy.gd
+A	scripts/enemy.gd.uid
+A	scripts/leveling.gd
+A	scripts/leveling.gd.uid
+A	scripts/main.gd
+A	scripts/main.gd.uid
+A	scripts/pistol.gd
+A	scripts/pistol.gd.uid
+A	scripts/player.gd
+A	scripts/player.gd.uid
+```
+ 36 files changed, 1472 insertions(+)

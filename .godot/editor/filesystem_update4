@@ -1,0 +1,5 @@
+res://scripts/player.gd
+res://scripts/main.gd
+res://scripts/combat.gd
+res://scripts/enemy.gd
+res://scripts/pistol.gd
