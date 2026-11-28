@@ -74,6 +74,7 @@ var layout: Array[Dictionary] = [
 
 var floor_cells: Dictionary = {}
 var start_gates: Array[StaticBody3D] = []
+var hint_label: Label
 var spawn_groups: Array = [
 	[
 		Vector3(-16, 0.1, -7),
@@ -108,6 +109,11 @@ func _ready() -> void:
 	combat.name = "Combat"
 	combat.set_script(preload("res://scripts/combat.gd"))
 	add_child(combat)
+
+	var game_menu := CanvasLayer.new()
+	game_menu.name = "GameMenu"
+	game_menu.set_script(preload("res://scripts/menu.gd"))
+	add_child(game_menu)
 
 	print("Загружен тестовый городской квартал.")
 
@@ -238,12 +244,25 @@ func create_hud() -> void:
 	add_child(hud)
 
 	var hint := Label.new()
-	hint.text = "WASD — движение | Shift — бег | Space — прыжок | F — терминал | Q/E — наклон"
+	hint.text = "WASD — движение\nShift — бег\nПробел — прыжок\nQ / E — наклон\nЛКМ — выстрел, ПКМ — прицел\nR — перезарядка\nF — терминал и переход\nEsc — пауза\nF1 — скрыть подсказки"
+	hint.visible = false
+	hint_label = hint
 	hint.position = Vector2(20, 20)
 	hint.add_theme_font_size_override("font_size", 18)
 	hud.add_child(hint)
 
+	var tag := Label.new()
+	tag.text = "F1 — управление"
+	tag.position = Vector2(20, 20)
+	tag.add_theme_font_size_override("font_size", 16)
+	tag.modulate = Color(1, 1, 1, 0.7)
+	hud.add_child(tag)
+	var tag_tween := tag.create_tween()
+	tag_tween.tween_interval(6.0)
+	tag_tween.tween_property(tag, "modulate:a", 0.0, 1.0)
+
 	var crosshair := Label.new()
+	crosshair.add_to_group("crosshair")
 	crosshair.text = "+"
 	crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -297,3 +316,9 @@ func load_room_model() -> bool:
 
 	add_child(scene.instantiate())
 	return true
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_F1 and hint_label != null:
+			hint_label.visible = not hint_label.visible

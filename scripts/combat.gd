@@ -1,6 +1,7 @@
 extends Node
 
 const EnemyScript = preload("res://scripts/enemy.gd")
+const HudUtil = preload("res://scripts/hud_util.gd")
 const TEST_DURATION: float = 45.0
 
 enum Phase { WAITING, ACTIVE, FINISHED }
@@ -22,6 +23,7 @@ var signal_audio: AudioStreamPlayer
 var stage_number: int = 1
 var exit_position := Vector3(0.0, 0.0, 3.8)
 var exit_marker: Label3D
+var survive_time: float = 0.0
 var hurt_audio: AudioStreamPlayer
 var last_health: float = 100.0
 
@@ -51,6 +53,9 @@ func _ready() -> void:
     health_label = make_label(hud, 125, 24)
     message_label = make_label(hud, 165, 22)
     timer_label = make_label(hud, 200, 24)
+    HudUtil.place(health_label, "bottom_left", 24.0, 20.0, 30, Color(0.95, 0.15, 0.12))
+    HudUtil.place(timer_label, "top_center", 0.0, 52.0, 22, Color(1, 1, 1))
+    HudUtil.place(message_label, "bottom_center", 0.0, 110.0, 22, Color(1, 1, 1))
 
     var console := MeshInstance3D.new()
     var mesh := BoxMesh.new()
@@ -86,8 +91,8 @@ func _process(delta: float) -> void:
         hurt_audio.pitch_scale = randf_range(0.92, 1.08)
         hurt_audio.play()
     last_health = health
-    health_label.text = "Этап %d | Здоровье: %.0f / %.0f" % [
-        stage_number, health, float(player.get_meta("max_health", 100.0))
+    health_label.text = "%.0f / %.0f" % [
+        health, float(player.get_meta("max_health", 100.0))
     ]
     exit_marker.visible = phase == Phase.FINISHED and health > 0.0
 
@@ -96,6 +101,9 @@ func _process(delta: float) -> void:
             end_run()
         return
 
+    message_label.modulate.a = 1.0
+    message_label.add_theme_font_size_override("font_size", 22)
+    message_label.add_theme_color_override("font_color", Color(1, 1, 1))
     match phase:
         Phase.WAITING:
             timer_label.text = "Тестовый таймер: 45 секунд"
@@ -115,7 +123,12 @@ func _process(delta: float) -> void:
                 int(ceil(remaining)) / 60,
                 int(ceil(remaining)) % 60
             ]
-            message_label.text = "Выживай"
+            survive_time += delta
+            message_label.text = "Выживай" if survive_time < 2.0 else ""
+            var fade := clampf((survive_time - 1.2) / 0.8, 0.0, 1.0)
+            message_label.modulate.a = 1.0 - fade
+            message_label.add_theme_font_size_override("font_size", 36)
+            message_label.add_theme_color_override("font_color", Color(1, 1, 1).lerp(Color(0.75, 0.05, 0.05), fade))
             if remaining <= 0.0:
                 finish_phase()
 
@@ -135,6 +148,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
     if event.physical_keycode == KEY_ENTER:
         if dead:
+            Engine.set_meta("skip_menu", true)
             get_tree().reload_current_scene()
             return
 
@@ -163,6 +177,7 @@ func start_phase() -> void:
     entrance_gates.clear()
 
     phase = Phase.ACTIVE
+    survive_time = 0.0
     remaining = TEST_DURATION
     call_deferred("build_navigation")
     launch_signal(1)
@@ -191,6 +206,8 @@ func end_run() -> void:
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     timer_label.text = ""
     message_label.text = "КОНЕЦ ЗАБЕГА | Enter — начать заново"
+    message_label.add_theme_color_override("font_color", Color(0.75, 0.05, 0.05))
+    message_label.modulate.a = 1.0
 
 
 func build_navigation() -> void:

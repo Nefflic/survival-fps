@@ -109,3 +109,27 @@ A	tools/export_pistol_parts.gd
 A	tools/export_pistol_parts.gd.uid
 ```
  9 files changed, 811 insertions(+), 512 deletions(-)
+
+## 2026-11-29 00:09 — Сохранение 2026-11-29 00:09
+Изменено:
+```
+A	scenes/models/pistol/casing.tscn
+M	scenes/models/pistol/grip.tscn
+M	scenes/models/pistol/slide.tscn
+A	scripts/casing.gd
+A	scripts/casing.gd.uid
+M	scripts/combat.gd
+A	scripts/hud_util.gd
+A	scripts/hud_util.gd.uid
+M	scripts/leveling.gd
+M	scripts/main.gd
+A	scripts/menu.gd
+A	scripts/menu.gd.uid
+M	scripts/pistol.gd
+M	scripts/player.gd
+A	tools/export_pistol_grip.gd
+A	tools/export_pistol_grip.gd.uid
+A	tools/export_pistol_stage2.gd
+A	tools/export_pistol_stage2.gd.uid
+```
+ 18 files changed, 864 insertions(+), 45 deletions(-)

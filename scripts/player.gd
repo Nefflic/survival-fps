@@ -8,6 +8,11 @@ extends CharacterBody3D
 var camera: Camera3D
 var jump_requested: bool = false
 var lean: float = 0.0
+var lean_x: float = 0.0
+var lean_roll: float = 0.0
+var bob_phase: float = 0.0
+var bob_speed: float = 0.0
+var breath_time: float = 0.0
 
 
 func _ready() -> void:
@@ -106,7 +111,27 @@ func update_lean(delta: float) -> void:
 			allowed = clampf((distance - 0.15) / 0.4, 0.0, 1.0)
 
 	var blend := minf(1.0, delta * 14.0)
-	camera.position.x = lerpf(camera.position.x, lean * 0.4 * allowed, blend)
-	camera.rotation.z = lerpf(
-		camera.rotation.z, -lean * deg_to_rad(10.0) * allowed, blend
-	)
+	lean_x = lerpf(lean_x, lean * 0.4 * allowed, blend)
+	lean_roll = lerpf(lean_roll, -lean * deg_to_rad(10.0) * allowed, blend)
+
+	var factor: float = float(Engine.get_meta("bob_factor", 1.0))
+	var flat_speed := Vector2(velocity.x, velocity.z).length()
+	var walking := is_on_floor() and flat_speed > 0.5 \
+		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+	bob_speed = move_toward(bob_speed, flat_speed if walking else 0.0, delta * 24.0)
+	bob_phase += delta * bob_speed * 1.7
+	breath_time += delta
+
+	var moving := clampf(bob_speed / 2.0, 0.0, 1.0)
+	var idle := 1.0 - moving
+
+	var bob_y: float = sin(bob_phase * 2.0) * 0.003 * bob_speed
+	bob_y += sin(breath_time * 1.6) * 0.0022 * idle
+	var bob_x: float = sin(bob_phase) * 0.0015 * bob_speed
+	bob_x += sin(breath_time * 0.9 + 1.0) * 0.0012 * idle
+	var bob_roll: float = sin(bob_phase) * deg_to_rad(0.35) * (bob_speed / 4.0)
+	bob_roll += sin(breath_time * 1.1) * deg_to_rad(0.12) * idle
+
+	camera.position = Vector3(lean_x + bob_x * factor, 1.65 + bob_y * factor, 0.0)
+	camera.rotation.z = lean_roll + bob_roll * factor

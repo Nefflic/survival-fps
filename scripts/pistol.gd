@@ -3,6 +3,7 @@ extends Node3D
 @export var damage: float = 25.0
 @export var reload_duration: float = 1.5
 @export var shot_interval: float = 0.2
+const HudUtil = preload("res://scripts/hud_util.gd")
 
 var ammo: int = 8
 var reload_remaining: float = 0.0
@@ -20,6 +21,21 @@ var shot_audio: AudioStreamPlayer
 var reload_audio: AudioStreamPlayer
 var ready_audio: AudioStreamPlayer
 var empty_audio: AudioStreamPlayer
+var slide_node: Node3D
+var slide_rest: Vector3 = Vector3.ZERO
+var slide_offset: float = 0.0
+var slide_time: float = 1.0
+var port_marker: Node3D
+var casing_scene: PackedScene
+var mag_node: Node3D
+var mag_rest: Transform3D = Transform3D.IDENTITY
+var crosshair_node: Control
+var reload_clock: float = 0.0
+var reload_offset: Vector3 = Vector3.ZERO
+const RELOAD_ROLL_DEGREES: float = -22.0
+const RELOAD_YAW_DEGREES: float = 12.0
+const AIM_PITCH_DEGREES: float = 0.5
+var aim_blend: float = 0.0
 
 
 func _ready() -> void:
@@ -42,13 +58,13 @@ func _ready() -> void:
 	add_child(hud)
 
 	ammo_label = Label.new()
-	ammo_label.position = Vector2(20, 55)
-	ammo_label.add_theme_font_size_override("font_size", 22)
+	HudUtil.place(ammo_label, "bottom_right", 24.0, 20.0, 20, Color(0.92, 0.92, 0.92))
+	ammo_label.add_theme_font_size_override("font_size", 20)
 	hud.add_child(ammo_label)
 
 	feedback_label = Label.new()
-	feedback_label.position = Vector2(20, 90)
-	feedback_label.add_theme_font_size_override("font_size", 20)
+	HudUtil.place(feedback_label, "bottom_center", 0.0, 6.0, 14, Color(1, 1, 1, 0.75))
+	feedback_label.add_theme_font_size_override("font_size", 14)
 	hud.add_child(feedback_label)
 
 
@@ -84,9 +100,11 @@ func _physics_process(delta: float) -> void:
 		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 	camera.fov = move_toward(camera.fov, 65.0 if aiming else 85.0, 100.0 * delta)
-	var gun_position := Vector3(0.0, -0.16, -0.5) if aiming \
+	var gun_position := Vector3(0.0, -0.0593, -0.5) if aiming \
 		else Vector3(0.28, -0.25, -0.55)
 	update_wall_pose(delta, gun_position)
+	update_slide(delta)
+	update_reload_pose(delta)
 
 	if shot_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if cooldown <= 0.0 and reload_remaining <= 0.0:
@@ -100,9 +118,9 @@ func _physics_process(delta: float) -> void:
 	shot_requested = false
 
 	if reload_remaining > 0.0:
-		ammo_label.text = "ПМ | Перезарядка: %.1f" % reload_remaining
+		ammo_label.text = "Перезарядка %.1f" % reload_remaining
 	else:
-		ammo_label.text = "ПМ | %d / 8 | Запас: ∞ | R — перезарядка" % ammo
+		ammo_label.text = "%d/8" % ammo
 
 
 func fire() -> void:
@@ -117,6 +135,8 @@ func fire() -> void:
 	if combat != null:
 		combat.emit_noise(player.global_position, 22.0)
 	ammo -= 1
+	slide_time = 0.0
+	eject_casing()
 	cooldown = shot_interval
 
 	var spread: float = 0.003 if aiming else 0.018
@@ -212,6 +232,7 @@ func update_wall_pose(delta: float, normal_position: Vector3) -> void:
 
 	var raised_position := Vector3(0.14, -0.18, -0.14)
 	var target_position := normal_position.lerp(raised_position, wall_amount)
+	target_position += reload_offset
 
 	weapon_mesh.position = weapon_mesh.position.lerp(
 		target_position, minf(1.0, delta * 18.0)
@@ -330,5 +351,122 @@ func load_pistol_scene() -> bool:
 		return false
 
 	weapon_mesh.mesh = null
-	weapon_mesh.add_child(scene.instantiate())
+	var model := scene.instantiate()
+	weapon_mesh.add_child(model)
+	mag_node = model.get_node_or_null("Magazine") as Node3D
+	if mag_node != null:
+		mag_rest = mag_node.transform
+	slide_node = model.get_node_or_null("Slide") as Node3D
+	if slide_node != null:
+		slide_rest = slide_node.position
+		port_marker = slide_node.get_node_or_null("EjectionPort") as Node3D
+	var casing_path := "res://scenes/models/pistol/casing.tscn"
+	if ResourceLoader.exists(casing_path):
+		casing_scene = load(casing_path) as PackedScene
 	return true
+
+
+func update_slide(delta: float) -> void:
+	if slide_node == null:
+		return
+
+	slide_time += delta
+	var travel: float = 0.035
+	var target: float = 0.0
+	var reloading := reload_remaining > 0.0
+	var held := (reloading and reload_progress() < 0.85) \
+		or (not reloading and ammo <= 0)
+	if slide_time < 0.04 or held:
+		target = travel
+
+	var speed: float = 1.2 if target > slide_offset else 0.5
+	slide_offset = move_toward(slide_offset, target, speed * delta)
+	slide_node.position = slide_rest + Vector3(0.0, 0.0, slide_offset)
+
+
+func eject_casing() -> void:
+	if casing_scene == null or port_marker == null:
+		return
+
+	var casing := casing_scene.instantiate() as Node3D
+	if casing == null:
+		return
+
+	get_tree().current_scene.add_child(casing)
+	casing.global_position = port_marker.global_position
+
+	var axes := camera.global_basis
+	var launch_velocity: Vector3 = axes.x * randf_range(1.6, 2.4) \
+		+ axes.y * randf_range(1.2, 1.9) \
+		+ axes.z * randf_range(0.1, 0.5)
+	if player != null:
+		launch_velocity += player.velocity * 0.5
+
+	if casing.has_method("launch"):
+		casing.call("launch", launch_velocity)
+
+
+func reload_progress() -> float:
+	if reload_remaining <= 0.0 or reload_duration <= 0.0:
+		return 1.0
+	return clampf(1.0 - reload_remaining / reload_duration, 0.0, 1.0)
+
+
+func update_reload_pose(delta: float) -> void:
+	if crosshair_node == null:
+		crosshair_node = get_tree().get_first_node_in_group("crosshair") as Control
+	if crosshair_node != null:
+		crosshair_node.visible = not aiming
+
+	var reloading := reload_remaining > 0.0
+	var p := reload_progress()
+	reload_clock = reload_clock + delta if reloading else 0.0
+
+	var amount: float = 0.0
+	if reloading:
+		amount = smoothstep(0.0, 0.2, p) * (1.0 - smoothstep(0.75, 0.92, p))
+	var wobble: float = amount * (1.0 - smoothstep(0.72, 0.8, p))
+
+	var roll: float = deg_to_rad(RELOAD_ROLL_DEGREES) * amount
+	roll += sin(reload_clock * 9.0) * deg_to_rad(4.0) * wobble
+	var pitch: float = sin(reload_clock * 6.3 + 1.2) * deg_to_rad(3.5) * wobble
+	var yaw: float = deg_to_rad(RELOAD_YAW_DEGREES) * amount
+	yaw += sin(reload_clock * 4.7 + 2.1) * deg_to_rad(4.0) * wobble
+
+	var bump: float = 0.0
+	if reloading and p >= 0.78 and p < 0.95:
+		var t := (p - 0.78) / 0.17
+		bump = sin(t * PI) * (1.0 - t * 0.4)
+	pitch += deg_to_rad(4.0) * bump
+	aim_blend = move_toward(aim_blend, 1.0 if aiming else 0.0, delta * 10.0)
+	pitch += deg_to_rad(AIM_PITCH_DEGREES) * aim_blend
+
+	reload_offset = Vector3(
+		sin(reload_clock * 5.1) * 0.01 * wobble,
+		sin(reload_clock * 7.3 + 0.7) * 0.006 * wobble + 0.018 * bump,
+		0.012 * bump
+	)
+
+	var blend := minf(1.0, delta * 20.0)
+	weapon_mesh.rotation.z = lerpf(weapon_mesh.rotation.z, roll, blend)
+	weapon_mesh.rotation.y = lerpf(weapon_mesh.rotation.y, yaw, blend)
+	weapon_mesh.rotation.x += pitch
+
+	if mag_node == null:
+		return
+
+	var distance: float = 0.0
+	var shown: bool = true
+	if reloading:
+		if p >= 0.10 and p < 0.30:
+			distance = 0.16 * smoothstep(0.10, 0.30, p)
+		elif p >= 0.30 and p < 0.55:
+			shown = false
+		elif p >= 0.55 and p < 0.80:
+			distance = 0.30 * (1.0 - smoothstep(0.55, 0.80, p))
+
+	mag_node.visible = shown
+	mag_node.transform = Transform3D(
+		mag_rest.basis,
+		mag_rest.origin + mag_rest.basis * Vector3(0.0, -distance, 0.0)
+	)

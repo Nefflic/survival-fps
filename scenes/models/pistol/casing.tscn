@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/casing.gd" id="1_rg2cu"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7m3qh"]
+albedo_color = Color(0.8, 0.6, 0.2, 1)
+metallic = 0.6
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ib166"]
+top_radius = 0.0045
+bottom_radius = 0.0045
+height = 0.018
+radial_segments = 8
+rings = 1
+
+[node name="Casing" type="Node3D" unique_id=715754505]
+script = ExtResource("1_rg2cu")
+
+[node name="Brass" type="MeshInstance3D" parent="." unique_id=886376287]
+material_override = SubResource("StandardMaterial3D_7m3qh")
+mesh = SubResource("CylinderMesh_ib166")
