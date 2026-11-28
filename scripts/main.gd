@@ -94,9 +94,12 @@ var spawn_groups: Array = [
 
 
 func _ready() -> void:
-	build_layout()
-	build_shop()
-	build_square()
+	if load_room_model():
+		reset_start_gates()
+	else:
+		build_layout()
+		build_shop()
+		build_square()
 	setup_lighting()
 	create_player()
 	create_hud()
@@ -235,7 +238,7 @@ func create_hud() -> void:
 	add_child(hud)
 
 	var hint := Label.new()
-	hint.text = "WASD — движение | Shift — бег | Space — прыжок | E — терминал"
+	hint.text = "WASD — движение | Shift — бег | Space — прыжок | F — терминал | Q/E — наклон"
 	hint.position = Vector2(20, 20)
 	hint.add_theme_font_size_override("font_size", 18)
 	hud.add_child(hint)
@@ -281,3 +284,16 @@ func reset_start_gates() -> void:
 	add_start_gate(Vector3(-4, 1.6, 0), Vector3(0.3, 3.2, 4.0))
 	add_start_gate(Vector3(4, 1.6, 0), Vector3(0.3, 3.2, 4.0))
 	add_start_gate(Vector3(0, 1.6, -3), Vector3(4.0, 3.2, 0.3))
+
+
+func load_room_model() -> bool:
+	var path := "res://scenes/models/room.tscn"
+	if not ResourceLoader.exists(path):
+		return false
+
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return false
+
+	add_child(scene.instantiate())
+	return true

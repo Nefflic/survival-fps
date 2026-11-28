@@ -22,6 +22,8 @@ var signal_audio: AudioStreamPlayer
 var stage_number: int = 1
 var exit_position := Vector3(0.0, 0.0, 3.8)
 var exit_marker: Label3D
+var hurt_audio: AudioStreamPlayer
+var last_health: float = 100.0
 
 
 func _ready() -> void:
@@ -40,6 +42,7 @@ func _ready() -> void:
     player.set_meta("max_health", 100.0)
     entrance_gates.assign(root.get("start_gates"))
     setup_signal_audio()
+    setup_hurt_audio()
     setup_exit()
 
     var hud := CanvasLayer.new()
@@ -79,6 +82,10 @@ func _process(delta: float) -> void:
         return
 
     var health := float(player.get_meta("health"))
+    if health < last_health - 0.01:
+        hurt_audio.pitch_scale = randf_range(0.92, 1.08)
+        hurt_audio.play()
+    last_health = health
     health_label.text = "Этап %d | Здоровье: %.0f / %.0f" % [
         stage_number, health, float(player.get_meta("max_health", 100.0))
     ]
@@ -93,7 +100,7 @@ func _process(delta: float) -> void:
         Phase.WAITING:
             timer_label.text = "Тестовый таймер: 45 секунд"
             if near_console():
-                message_label.text = "E — запустить таймер"
+                message_label.text = "F — запустить таймер"
             else:
                 message_label.text = "Подойди к голубому терминалу"
 
@@ -115,7 +122,7 @@ func _process(delta: float) -> void:
         Phase.FINISHED:
             timer_label.text = "Время вышло"
             if near_exit():
-                message_label.text = "E — перейти на следующий этап"
+                message_label.text = "F — перейти на следующий этап"
             else:
                 message_label.text = "Передышка. Вернись к выходу в магазине"
 
@@ -136,7 +143,7 @@ func _unhandled_input(event: InputEvent) -> void:
     if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
         return
 
-    if event.physical_keycode == KEY_E:
+    if event.physical_keycode == KEY_F:
         if phase == Phase.WAITING and near_console():
             start_phase()
         elif phase == Phase.FINISHED and near_exit():
@@ -364,3 +371,39 @@ func register_kill() -> void:
     var leveling := get_node_or_null("Leveling")
     if leveling != null:
         leveling.award_experience(10)
+
+
+func setup_hurt_audio() -> void:
+    var sample_rate: int = 22050
+    var duration: float = 0.3
+    var count := int(float(sample_rate) * duration)
+    var bytes := PackedByteArray()
+    bytes.resize(count * 2)
+
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 321
+    var phase: float = 0.0
+
+    for i in range(count):
+        var t: float = float(i) / float(sample_rate)
+        var pitch: float = 190.0 - 80.0 * (t / duration)
+        phase += TAU * pitch / float(sample_rate)
+
+        var voice: float = 0.0
+        for harmonic in range(1, 7):
+            voice += sin(phase * float(harmonic)) / float(harmonic)
+
+        var envelope: float = minf(1.0, t / 0.01) * exp(-t * 6.0)
+        var sample: float = (voice * 0.28 + rng.randf_range(-1.0, 1.0) * 0.04) * envelope
+        bytes.encode_s16(i * 2, int(clampf(sample, -1.0, 1.0) * 32767.0))
+
+    var stream := AudioStreamWAV.new()
+    stream.format = AudioStreamWAV.FORMAT_16_BITS
+    stream.mix_rate = sample_rate
+    stream.stereo = false
+    stream.data = bytes
+
+    hurt_audio = AudioStreamPlayer.new()
+    hurt_audio.stream = stream
+    hurt_audio.volume_db = -4.0
+    add_child(hurt_audio)

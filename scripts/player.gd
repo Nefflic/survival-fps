@@ -7,6 +7,7 @@ extends CharacterBody3D
 
 var camera: Camera3D
 var jump_requested: bool = false
+var lean: float = 0.0
 
 
 func _ready() -> void:
@@ -79,4 +80,33 @@ func _physics_process(delta: float) -> void:
 		velocity.y = jump_speed
 
 	jump_requested = false
+	update_lean(delta)
 	move_and_slide()
+
+
+func update_lean(delta: float) -> void:
+	var target := 0.0
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		target = float(Input.is_physical_key_pressed(KEY_E)) \
+			- float(Input.is_physical_key_pressed(KEY_Q))
+
+	lean = move_toward(lean, target, delta * 6.0)
+
+	var allowed := 1.0
+	var side := signf(lean)
+	if side != 0.0:
+		var from := global_position + Vector3(0.0, 1.65, 0.0)
+		var query := PhysicsRayQueryParameters3D.create(
+			from, from + global_basis.x * side * 0.55
+		)
+		query.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			var distance := from.distance_to(hit["position"])
+			allowed = clampf((distance - 0.15) / 0.4, 0.0, 1.0)
+
+	var blend := minf(1.0, delta * 14.0)
+	camera.position.x = lerpf(camera.position.x, lean * 0.4 * allowed, blend)
+	camera.rotation.z = lerpf(
+		camera.rotation.z, -lean * deg_to_rad(10.0) * allowed, blend
+	)

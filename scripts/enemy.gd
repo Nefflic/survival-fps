@@ -165,7 +165,7 @@ func register_hit(at: Vector3, base_damage: float) -> float:
 
 	if local.y >= 1.45:
 		part = "head"
-		multiplier = 2.0
+		multiplier = 1.5
 	elif local.y < 0.75:
 		part = "legs"
 		multiplier = 0.75
@@ -177,7 +177,7 @@ func register_hit(at: Vector3, base_damage: float) -> float:
 	var text := "Туловище"
 
 	if part == "head":
-		text = "ГОЛОВА x2"
+		text = "ГОЛОВА x1.5"
 	elif part != "torso":
 		part_hp[part] = float(part_hp[part]) - dealt
 		text = "Ноги" if part == "legs" else "Руки"
@@ -221,6 +221,8 @@ func show_popup(text: String, strong: bool) -> void:
 
 
 func build_body() -> void:
+	if load_model():
+		return
 	body_root = Node3D.new()
 	add_child(body_root)
 
@@ -312,3 +314,52 @@ func animate(delta: float) -> void:
 
 	arms[0].rotation.x = raise + swing * 0.3
 	arms[1].rotation.x = raise - swing * 0.3
+
+
+func load_model() -> bool:
+	var path := "res://scenes/models/enemy_model.tscn"
+	if not ResourceLoader.exists(path):
+		return false
+
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return false
+
+	var root := scene.instantiate() as Node3D
+	if root == null:
+		return false
+
+	for node_name in ["Torso", "Head", "LegL", "LegR", "ArmL", "ArmR"]:
+		if root.get_node_or_null(String(node_name)) == null:
+			push_warning("В enemy_model.tscn нет узла " + String(node_name))
+			root.free()
+			return false
+
+	body_root = root
+	add_child(root)
+	legs.append(root.get_node("LegL") as Node3D)
+	legs.append(root.get_node("LegR") as Node3D)
+	arms.append(root.get_node("ArmL") as Node3D)
+	arms.append(root.get_node("ArmR") as Node3D)
+
+	register_meshes(root.get_node("Torso"), "torso")
+	register_meshes(root.get_node("Head"), "head")
+	register_meshes(root.get_node("LegL"), "legs")
+	register_meshes(root.get_node("LegR"), "legs")
+	register_meshes(root.get_node("ArmL"), "arms")
+	register_meshes(root.get_node("ArmR"), "arms")
+	return true
+
+
+func register_meshes(node: Node, kind: String) -> void:
+	if node is MeshInstance3D:
+		var instance := node as MeshInstance3D
+		if instance.material_override != null:
+			var material := instance.material_override.duplicate() as StandardMaterial3D
+			instance.material_override = material
+			var list: Array = part_materials.get(kind, [])
+			list.append(material)
+			part_materials[kind] = list
+
+	for child in node.get_children():
+		register_meshes(child, kind)

@@ -77,3 +77,20 @@ M	scripts/enemy.gd
 M	scripts/pistol.gd
 ```
  2 files changed, 173 insertions(+), 2 deletions(-)
+
+## 2026-11-28 21:22 — Модели врага, пистолета и комнаты вынесены в сцены
+Изменено:
+```
+A	scenes/models/enemy_model.tscn
+A	scenes/models/pistol_model.tscn
+A	scenes/models/room.tscn
+M	scripts/combat.gd
+M	scripts/enemy.gd
+M	scripts/main.gd
+M	scripts/pistol.gd
+M	scripts/player.gd
+A	tools/export_models.gd
+A	tools/export_models.gd.uid
+```
+ 10 files changed, 3667 insertions(+), 9 deletions(-)
+Дальше: Особые враги: танк и быстрый
