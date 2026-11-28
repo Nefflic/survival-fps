@@ -19,6 +19,22 @@ var arms: Array[Node3D] = []
 var body_root: Node3D
 var walk_phase: float = 0.0
 var part_materials: Dictionary = {}
+const ARM_SECTIONS := [["shoulder", 0.0, 0.18, 40.0], ["forearm", 0.18, 0.34, 30.0], ["hand", 0.34, 0.5, 20.0]]
+const LEG_SECTIONS := [["thigh", 0.0, 0.29, 45.0], ["shin", 0.29, 0.57, 35.0], ["foot", 0.57, 0.75, 20.0]]
+const SECTION_LABELS := {"shoulder": "Плечо", "forearm": "Предплечье", "hand": "Кисть", "thigh": "Бедро", "shin": "Голень", "foot": "Ступня"}
+var section_hp: Dictionary = {}
+var section_lost: Dictionary = {}
+var section_materials: Dictionary = {}
+var section_meshes: Dictionary = {}
+var section_shapes: Dictionary = {}
+var limb_nodes: Dictionary = {}
+var level_cache: Dictionary = {}
+var attack_interval: float = 1.0
+var attack_range: float = 1.15
+var biting: bool = false
+var crawling: bool = false
+var body_shape: CapsuleShape3D
+var body_collision: CollisionShape3D
 
 
 func _ready() -> void:
@@ -40,6 +56,8 @@ func _ready() -> void:
 	collision.shape = shape
 	collision.position.y = 0.9
 	add_child(collision)
+	body_shape = shape
+	body_collision = collision
 
 	var visual := MeshInstance3D.new()
 	var mesh := CapsuleMesh.new()
@@ -54,6 +72,7 @@ func _ready() -> void:
 	add_child(visual)
 	visual.visible = false
 	build_body()
+	build_hitboxes()
 
 
 func _physics_process(delta: float) -> void:
@@ -96,7 +115,7 @@ func _physics_process(delta: float) -> void:
 	velocity.x = 0.0
 	velocity.z = 0.0
 
-	if distance > 1.15 or not sees_player:
+	if distance > attack_range or not sees_player:
 		path_refresh -= delta
 		var navigation_map := agent.get_navigation_map()
 
@@ -115,7 +134,7 @@ func _physics_process(delta: float) -> void:
 				velocity.z = direction.z * speed
 	elif absf(offset.y) < 1.5 and attack_cooldown <= 0.0:
 		attack_player()
-		attack_cooldown = 1.0
+		attack_cooldown = attack_interval
 
 	if not is_on_floor():
 		velocity.y -= 18.0 * delta
@@ -129,6 +148,7 @@ func attack_player() -> void:
 	var end := player.global_position + Vector3(0.0, 1.0, 0.0)
 	var query := PhysicsRayQueryParameters3D.create(start, end)
 	query.exclude = [get_rid()]
+	query.collision_mask = 1
 
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty() and hit["collider"] == player:
@@ -153,48 +173,31 @@ func can_see_player() -> bool:
 	var finish := player.global_position + Vector3(0.0, 1.2, 0.0)
 	var query := PhysicsRayQueryParameters3D.create(start, finish)
 	query.exclude = [get_rid()]
+	query.collision_mask = 1
 
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return not hit.is_empty() and hit["collider"] == player
 
 
-func register_hit(at: Vector3, base_damage: float) -> float:
+func register_hit(at: Vector3, base_damage: float, hit_key: String = "") -> float:
+	if hit_key != "" and section_hp.has(hit_key) and not section_lost.has(hit_key):
+		return hit_section(hit_key, base_damage)
+
 	var local := to_local(at)
-	var part := "torso"
-	var multiplier := 1.0
+	if body_root != null:
+		local = body_root.to_local(at)
 
 	if local.y >= 1.45:
-		part = "head"
-		multiplier = 1.5
-	elif local.y < 0.75:
-		part = "legs"
-		multiplier = 0.75
-	elif absf(local.x) > 0.22:
-		part = "arms"
-		multiplier = 0.75
+		show_popup("ГОЛОВА x1.5", true)
+		return 1.5
 
-	var dealt := base_damage * multiplier
-	var text := "Туловище"
+	if local.y < 0.75:
+		var leg_key := leg_section_at(local)
+		if leg_key != "":
+			return hit_section(leg_key, base_damage)
 
-	if part == "head":
-		text = "ГОЛОВА x1.5"
-	elif part != "torso":
-		part_hp[part] = float(part_hp[part]) - dealt
-		text = "Ноги" if part == "legs" else "Руки"
-
-		if float(part_hp[part]) <= 0.0 and not broken.has(part):
-			broken[part] = true
-			if part == "legs":
-				speed = base_speed * 0.4
-				tint_part("legs")
-				text = "НОГИ ПОВРЕЖДЕНЫ"
-			else:
-				attack_damage = 5.0
-				tint_part("arms")
-				text = "РУКИ ПОВРЕЖДЕНЫ"
-
-	show_popup(text, part == "head" or broken.has(part))
-	return multiplier
+	show_popup("Туловище", false)
+	return 1.0
 
 
 func show_popup(text: String, strong: bool) -> void:
@@ -278,7 +281,7 @@ func tint_part(kind: String) -> void:
 
 
 func animate(delta: float) -> void:
-	if body_root == null:
+	if body_root == null or legs.size() < 2 or arms.size() < 2:
 		return
 
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
@@ -295,25 +298,53 @@ func animate(delta: float) -> void:
 		var target_yaw := atan2(-face.x, -face.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, minf(1.0, delta * 8.0))
 
-	walk_phase += delta * moving * 3.5
-	var amplitude := clampf(moving / base_speed, 0.0, 1.0) * 0.7
-	var legs_broken := broken.has("legs")
-	if legs_broken:
-		amplitude *= 0.5
+	var leg_a := cached_level("leg_0")
+	var leg_b := cached_level("leg_1")
+	var crippled := crawling or leg_a >= 1 or leg_b >= 1
 
+	walk_phase += delta * moving * (5.0 if crawling else 3.5)
+	var amplitude := clampf(moving / maxf(speed, 0.1), 0.0, 1.0) * (0.45 if crippled else 0.7)
 	var swing := sin(walk_phase) * amplitude
-	legs[0].rotation.x = swing
-	legs[1].rotation.x = -swing
-	body_root.rotation.z = 0.15 if legs_broken else 0.0
+	var blend := minf(1.0, delta * 8.0)
+	var blend_fast := minf(1.0, delta * 14.0)
+	var lunge := clampf((attack_cooldown - (attack_interval - 0.4)) / 0.4, 0.0, 1.0)
 
-	var raise := 0.9
-	if broken.has("arms"):
-		raise = 0.15
+	var target_pitch := 0.0
+	var target_tilt := 0.0
+	var target_pos := Vector3.ZERO
+	if crawling:
+		target_pitch = -1.45
+		target_pos = Vector3(0.0, 0.2, 0.8)
+	elif biting:
+		target_pitch = -0.6 - lunge * 0.4
 	else:
-		raise += clampf((attack_cooldown - 0.6) / 0.4, 0.0, 1.0) * 0.5
+		target_tilt = 0.14 * float(leg_a >= 1) - 0.14 * float(leg_b >= 1)
 
-	arms[0].rotation.x = raise + swing * 0.3
-	arms[1].rotation.x = raise - swing * 0.3
+	body_root.rotation.x = lerpf(body_root.rotation.x, target_pitch, blend)
+	body_root.rotation.z = lerpf(body_root.rotation.z, target_tilt, blend)
+	body_root.position = body_root.position.lerp(target_pos, blend)
+
+	for i in range(2):
+		var side := 1.0 if i == 0 else -1.0
+		var leg_target := swing * side
+		if crawling:
+			leg_target = sin(walk_phase) * 0.12 * side
+		elif cached_level("leg_%d" % i) >= 1:
+			leg_target = -0.5 + swing * 0.2
+		legs[i].rotation.x = lerpf(legs[i].rotation.x, leg_target, blend_fast)
+
+	for i in range(2):
+		var side := 1.0 if i == 0 else -1.0
+		var level := cached_level("arm_%d" % i)
+		var arm_target := 0.9 + lunge * 0.5 + swing * 0.3 * side
+		if crawling:
+			if level >= 2:
+				arm_target = 2.9
+			else:
+				arm_target = 2.5 + sin(walk_phase + (0.0 if i == 0 else PI)) * 0.5
+		elif level >= 2:
+			arm_target = 0.12 + sin(walk_phase * 0.5 + float(i)) * 0.06
+		arms[i].rotation.x = lerpf(arms[i].rotation.x, arm_target, blend_fast)
 
 
 func load_model() -> bool:
@@ -363,3 +394,190 @@ func register_meshes(node: Node, kind: String) -> void:
 
 	for child in node.get_children():
 		register_meshes(child, kind)
+
+
+func sections_for(limb_id: String) -> Array:
+	return ARM_SECTIONS if limb_id.begins_with("arm") else LEG_SECTIONS
+
+
+func limb_level(limb_id: String) -> int:
+	var level := 0
+	for entry in sections_for(limb_id):
+		if section_lost.has(limb_id + ":" + String(entry[0])):
+			level += 1
+	return level
+
+
+func cached_level(limb_id: String) -> int:
+	return int(level_cache.get(limb_id, 0))
+
+
+func build_hitboxes() -> void:
+	if arms.size() < 2 or legs.size() < 2:
+		return
+
+	limb_nodes = {"arm_0": arms[0], "arm_1": arms[1], "leg_0": legs[0], "leg_1": legs[1]}
+	for limb_key in limb_nodes:
+		var limb_id := String(limb_key)
+		var limb := limb_nodes[limb_id] as Node3D
+		var is_arm := limb_id.begins_with("arm")
+		var width: float = 0.14 if is_arm else 0.18
+		var depth: float = 0.14 if is_arm else 0.2
+
+		var base_color := Color(0.7, 0.78, 0.5)
+		for child in limb.get_children():
+			if child is MeshInstance3D:
+				var old_mesh := child as MeshInstance3D
+				var old_material := old_mesh.material_override as StandardMaterial3D
+				if old_material != null:
+					base_color = old_material.albedo_color
+				limb.remove_child(old_mesh)
+				old_mesh.queue_free()
+				break
+
+		for entry in sections_for(limb_id):
+			var section_name := String(entry[0])
+			var top: float = entry[1]
+			var bottom: float = entry[2]
+			var length := bottom - top
+			var key := limb_id + ":" + section_name
+			var center := Vector3(0.0, -(top + bottom) * 0.5, 0.0)
+
+			var box_mesh := BoxMesh.new()
+			box_mesh.size = Vector3(width, length, depth)
+			var material := StandardMaterial3D.new()
+			material.albedo_color = base_color
+			var mesh_node := MeshInstance3D.new()
+			mesh_node.mesh = box_mesh
+			mesh_node.material_override = material
+			mesh_node.position = center
+			limb.add_child(mesh_node)
+
+			var box_shape := BoxShape3D.new()
+			box_shape.size = Vector3(width + 0.06, length, depth + 0.06)
+			var shape_node := CollisionShape3D.new()
+			shape_node.shape = box_shape
+			var area := Area3D.new()
+			area.collision_layer = 1 << 5
+			area.collision_mask = 0
+			area.monitoring = false
+			area.position = center
+			area.set_meta("hit_owner", self)
+			area.set_meta("hit_part", key)
+			area.add_child(shape_node)
+			limb.add_child(area)
+
+			section_hp[key] = float(entry[3])
+			section_materials[key] = material
+			section_meshes[key] = mesh_node
+			section_shapes[key] = shape_node
+
+	part_materials.erase("arms")
+	part_materials.erase("legs")
+	update_condition()
+
+
+func leg_section_at(local: Vector3) -> String:
+	var limb_id := "leg_0" if local.x < 0.0 else "leg_1"
+	var section_name := "thigh"
+	if local.y < 0.18:
+		section_name = "foot"
+	elif local.y < 0.46:
+		section_name = "shin"
+	var key := limb_id + ":" + section_name
+	if not section_hp.has(key) or section_lost.has(key):
+		return ""
+	return key
+
+
+func hit_section(key: String, base_damage: float) -> float:
+	var multiplier := 0.75
+	section_hp[key] = float(section_hp[key]) - base_damage * multiplier
+	var section_name := key.get_slice(":", 1)
+	var label: String = SECTION_LABELS.get(section_name, section_name)
+
+	if float(section_hp[key]) <= 0.0:
+		lose_section(key)
+		show_popup(label.to_upper() + " ПОВРЕЖДЕНА", true)
+	else:
+		show_popup(label, false)
+	return multiplier
+
+
+func lose_section(key: String) -> void:
+	var limb_id := key.get_slice(":", 0)
+	var section_name := key.get_slice(":", 1)
+	var sections := sections_for(limb_id)
+
+	var start := 0
+	for index in range(sections.size()):
+		if String(sections[index][0]) == section_name:
+			start = index
+
+	for index in range(start, sections.size()):
+		var entry: Array = sections[index]
+		var lost_key := limb_id + ":" + String(entry[0])
+		if section_lost.has(lost_key):
+			continue
+		section_lost[lost_key] = true
+		tint_section(lost_key)
+		if String(entry[0]) == "hand":
+			(section_meshes[lost_key] as MeshInstance3D).visible = false
+		(section_shapes[lost_key] as CollisionShape3D).set_deferred("disabled", true)
+
+	call_deferred("update_condition")
+
+
+func tint_section(key: String) -> void:
+	var material := section_materials.get(key) as StandardMaterial3D
+	if material != null:
+		material.albedo_color = Color(0.6, 0.1, 0.1)
+
+
+func update_condition() -> void:
+	if limb_nodes.is_empty():
+		return
+
+	var arm_a := limb_level("arm_0")
+	var arm_b := limb_level("arm_1")
+	var leg_a := limb_level("leg_0")
+	var leg_b := limb_level("leg_1")
+	level_cache = {"arm_0": arm_a, "arm_1": arm_b, "leg_0": leg_a, "leg_1": leg_b}
+
+	biting = arm_a >= 2 and arm_b >= 2
+	if biting:
+		attack_damage = 8.0
+		attack_interval = 1.4
+	elif mini(arm_a, arm_b) == 0:
+		attack_damage = 10.0
+		attack_interval = 1.0
+	else:
+		attack_damage = 7.0
+		attack_interval = 1.0
+
+	crawling = leg_a >= 2 or leg_b >= 2
+	if crawling:
+		var usable := int(arm_a < 2) + int(arm_b < 2)
+		speed = base_speed * [0.12, 0.22, 0.36][usable]
+		attack_range = 1.5
+	else:
+		var dragging := int(leg_a >= 1) + int(leg_b >= 1)
+		speed = base_speed * [1.0, 0.6, 0.35][dragging]
+		attack_range = 0.85 if biting else 1.15
+
+	apply_body_shape()
+
+
+func apply_body_shape() -> void:
+	if body_shape == null or body_collision == null:
+		return
+	if crawling:
+		body_shape.radius = 0.28
+		body_shape.height = 1.5
+		body_collision.rotation.x = deg_to_rad(90.0)
+		body_collision.position = Vector3(0.0, 0.3, -0.1)
+	else:
+		body_shape.radius = 0.35
+		body_shape.height = 1.8
+		body_collision.rotation.x = 0.0
+		body_collision.position = Vector3(0.0, 0.9, 0.0)

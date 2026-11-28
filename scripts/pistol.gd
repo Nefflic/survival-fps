@@ -49,6 +49,11 @@ var weapon_kick_velocity: Vector3 = Vector3.ZERO
 var sprint_blend: float = 0.0
 var motion_offset: Vector3 = Vector3.ZERO
 var motion_rot: Vector3 = Vector3.ZERO
+var muzzle_node: Node3D
+var muzzle_light: OmniLight3D
+var muzzle_flash: MeshInstance3D
+var gas_particles: CPUParticles3D
+var flash_tween: Tween
 
 
 func _ready() -> void:
@@ -66,6 +71,7 @@ func _ready() -> void:
 	add_child(weapon_mesh)
 	weapon_mesh.position = Vector3(0.28, -0.25, -0.55)
 	build_pistol_model()
+	setup_muzzle_effects()
 
 	var hud := CanvasLayer.new()
 	add_child(hud)
@@ -157,6 +163,7 @@ func fire() -> void:
 	ammo -= 1
 	slide_time = 0.0
 	eject_casing()
+	play_muzzle_effects()
 	cooldown = shot_interval
 
 	var spread: float = 0.003 if aiming else 0.018
@@ -172,14 +179,20 @@ func fire() -> void:
 		origin, origin + direction * 100.0
 	)
 	query.exclude = [player.get_rid()]
+	query.collide_with_areas = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 
 	if not hit.is_empty():
 		var target := hit["collider"] as Node
+		var hit_part := ""
+		if target != null and target.has_meta("hit_owner"):
+			hit_part = String(target.get_meta("hit_part", ""))
+			var owner_ref: Variant = target.get_meta("hit_owner")
+			target = (owner_ref as Node) if is_instance_valid(owner_ref) else null
 		if target != null and target.has_meta("target_hp"):
 			var dealt: float = damage
 			if target.has_method("register_hit"):
-				dealt = damage * float(target.call("register_hit", hit["position"], damage))
+				dealt = damage * float(target.call("register_hit", hit["position"], damage, hit_part))
 			var hp: float = float(target.get_meta("target_hp")) - dealt
 			target.set_meta("target_hp", hp)
 			feedback_label.text = "Попадание | Осталось HP: %.0f" % maxf(0.0, hp)
@@ -571,3 +584,110 @@ func update_motion(delta: float) -> void:
 
 	motion_offset = pos
 	motion_rot = rot
+
+
+func setup_muzzle_effects() -> void:
+	muzzle_node = weapon_mesh.find_child("Muzzle", true, false) as Node3D
+	if muzzle_node == null:
+		var marker := Marker3D.new()
+		marker.position = Vector3(0.0, 0.04, -0.2)
+		weapon_mesh.add_child(marker)
+		muzzle_node = marker
+
+	var soft_gradient := Gradient.new()
+	soft_gradient.set_color(0, Color(1, 1, 1, 1))
+	soft_gradient.set_color(1, Color(1, 1, 1, 0))
+	var soft := GradientTexture2D.new()
+	soft.gradient = soft_gradient
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	soft.width = 64
+	soft.height = 64
+
+	muzzle_light = OmniLight3D.new()
+	muzzle_light.light_color = Color(1.0, 0.72, 0.4)
+	muzzle_light.omni_range = 6.0
+	muzzle_light.light_energy = 0.0
+	muzzle_light.shadow_enabled = false
+	muzzle_light.position = Vector3(0.0, 0.0, -0.1)
+	muzzle_light.visible = false
+	muzzle_node.add_child(muzzle_light)
+
+	var flash_material := StandardMaterial3D.new()
+	flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flash_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	flash_material.albedo_texture = soft
+	flash_material.albedo_color = Color(1.0, 0.8, 0.45)
+	flash_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	var flash_quad := QuadMesh.new()
+	flash_quad.size = Vector2(0.16, 0.16)
+	muzzle_flash = MeshInstance3D.new()
+	muzzle_flash.mesh = flash_quad
+	muzzle_flash.material_override = flash_material
+	muzzle_flash.position = Vector3(0.0, 0.0, -0.03)
+	muzzle_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	muzzle_flash.visible = false
+	muzzle_node.add_child(muzzle_flash)
+
+	var gas_material := StandardMaterial3D.new()
+	gas_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gas_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gas_material.vertex_color_use_as_albedo = true
+	gas_material.albedo_texture = soft
+	gas_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	gas_material.billboard_keep_scale = true
+	var gas_quad := QuadMesh.new()
+	gas_quad.size = Vector2(0.1, 0.1)
+	gas_quad.material = gas_material
+
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.35))
+	grow.add_point(Vector2(1.0, 1.6))
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.85, 0.85, 0.85, 0.35))
+	fade.set_color(1, Color(0.7, 0.7, 0.7, 0.0))
+
+	gas_particles = CPUParticles3D.new()
+	gas_particles.mesh = gas_quad
+	gas_particles.emitting = false
+	gas_particles.one_shot = true
+	gas_particles.amount = 12
+	gas_particles.lifetime = 0.7
+	gas_particles.explosiveness = 0.85
+	gas_particles.local_coords = false
+	gas_particles.direction = Vector3(0.0, 0.0, -1.0)
+	gas_particles.spread = 22.0
+	gas_particles.initial_velocity_min = 0.5
+	gas_particles.initial_velocity_max = 1.4
+	gas_particles.gravity = Vector3(0.0, 0.35, 0.0)
+	gas_particles.damping_min = 2.0
+	gas_particles.damping_max = 3.5
+	gas_particles.scale_amount_min = 0.6
+	gas_particles.scale_amount_max = 1.2
+	gas_particles.scale_amount_curve = grow
+	gas_particles.color_ramp = fade
+	muzzle_node.add_child(gas_particles)
+
+
+func play_muzzle_effects() -> void:
+	if muzzle_light == null or muzzle_flash == null or gas_particles == null:
+		return
+
+	var size_scale: float = 0.6 if aiming else 1.0
+	muzzle_flash.scale = Vector3.ONE * size_scale * randf_range(0.8, 1.25)
+	muzzle_flash.visible = true
+	muzzle_light.visible = true
+	muzzle_light.light_energy = randf_range(2.2, 3.2)
+
+	if flash_tween != null and flash_tween.is_valid():
+		flash_tween.kill()
+	flash_tween = create_tween()
+	flash_tween.tween_interval(0.03)
+	flash_tween.tween_callback(muzzle_flash.hide)
+	flash_tween.tween_property(muzzle_light, "light_energy", 0.0, 0.05)
+	flash_tween.tween_callback(muzzle_light.hide)
+
+	gas_particles.restart()
+	gas_particles.emitting = true

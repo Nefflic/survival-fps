@@ -150,3 +150,14 @@ M	scripts/pistol.gd
 M	scripts/player.gd
 ```
  2 files changed, 62 insertions(+), 5 deletions(-)
+
+## 2026-11-29 01:06 — Сохранение 2026-11-29 01:06
+Изменено:
+```
+M	scenes/models/enemy_model.tscn
+M	scripts/enemy.gd
+M	scripts/pistol.gd
+A	tools/split_enemy_limbs.gd
+A	tools/split_enemy_limbs.gd.uid
+```
+ 5 files changed, 600 insertions(+), 81 deletions(-)
