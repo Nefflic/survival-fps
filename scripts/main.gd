@@ -2,6 +2,7 @@ extends Node3D
 
 const PlayerScript = preload("res://scripts/player.gd")
 const MapGenerator = preload("res://scripts/map_generator.gd")
+const GridGenerator = preload("res://scripts/grid_generator.gd")
 
 # Каждый элемент описывает участок, а не отдельную клетку.
 # bounds: минимальные X/Z и максимальные X/Z.
@@ -76,6 +77,7 @@ var layout: Array[Dictionary] = [
 var floor_cells: Dictionary = {}
 var start_gates: Array[StaticBody3D] = []
 var points_of_interest: Array = []
+var gate_specs: Array = []
 var map_debug_nodes: Array[Node3D] = []
 var hint_label: Label
 var spawn_groups: Array = [
@@ -98,15 +100,20 @@ var spawn_groups: Array = [
 
 
 func _ready() -> void:
-	var generator := MapGenerator.new()
-	generator.generate(int(Engine.get_meta("map_seed", 0)))
-	layout = generator.modules
+	var generator := GridGenerator.new()
+	generator.generate(self, int(Engine.get_meta("map_seed", 0)))
+	layout.clear()
 	spawn_groups = generator.spawn_groups
 	points_of_interest = generator.points_of_interest
-	build_layout()
-	build_shop()
+	gate_specs = generator.gate_specs
+	reset_start_gates()
 	build_map_markers()
 	generator.save_ascii("user://last_map.txt")
+	var minimap := CanvasLayer.new()
+	minimap.name = "Minimap"
+	minimap.set_script(preload("res://scripts/minimap.gd"))
+	minimap.set("generator", generator)
+	add_child(minimap)
 	setup_lighting()
 	create_player()
 	create_hud()
@@ -328,9 +335,8 @@ func make_box(at: Vector3, size: Vector3, color: Color) -> StaticBody3D:
 
 func reset_start_gates() -> void:
 	start_gates.clear()
-	add_start_gate(Vector3(-4, 1.6, 0), Vector3(0.3, 3.2, 4.0))
-	add_start_gate(Vector3(4, 1.6, 0), Vector3(0.3, 3.2, 4.0))
-	add_start_gate(Vector3(0, 1.6, -3), Vector3(4.0, 3.2, 0.3))
+	for spec in gate_specs:
+		add_start_gate(spec["pos"], spec["size"])
 
 
 func load_room_model() -> bool:

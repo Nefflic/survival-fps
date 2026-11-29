@@ -14,7 +14,9 @@ var bob_phase: float = 0.0
 var bob_speed: float = 0.0
 var breath_time: float = 0.0
 var sprinting: bool = false
-const BOB_BASE_SCALE: float = 1.5
+var unsteady: bool = false
+var land_lock: float = 0.0
+const BOB_BASE_SCALE: float = 2.25
 
 
 func _ready() -> void:
@@ -78,18 +80,25 @@ func _physics_process(delta: float) -> void:
 	var direction := basis * Vector3(movement.x, 0.0, movement.y)
 	direction = direction.normalized()
 
-	velocity.x = direction.x * speed
-	velocity.z = direction.z * speed
+	var move_scale := 0.9 if movement.y > 0.0 else 1.0
+	velocity.x = direction.x * speed * move_scale
+	velocity.z = direction.z * speed * move_scale
 	sprinting = speed == run_speed and movement != Vector2.ZERO
 
 	if not is_on_floor():
 		velocity.y -= 18.0 * delta
 	elif jump_requested:
 		velocity.y = jump_speed
+		if sprinting or movement.y > 0.0:
+			unsteady = true
 
 	jump_requested = false
 	update_lean(delta)
 	move_and_slide()
+	land_lock = maxf(0.0, land_lock - delta)
+	if unsteady and is_on_floor():
+		unsteady = false
+		land_lock = 0.35
 
 
 func update_lean(delta: float) -> void:

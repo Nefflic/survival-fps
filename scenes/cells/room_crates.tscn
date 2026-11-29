@@ -1,0 +1,77 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/room_tile.gd" id="1_erugo"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ivqsm"]
+albedo_color = Color(0.32, 0.34, 0.36, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_swjnx"]
+size = Vector3(12, 0.5, 12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_8a8ra"]
+size = Vector3(12, 0.5, 12)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_g83hr"]
+albedo_color = Color(0.45, 0.32, 0.18, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_6p2xm"]
+size = Vector3(1.6, 1.2, 1.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_qklmb"]
+size = Vector3(1.6, 1.2, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_w7ybn"]
+albedo_color = Color(0.45, 0.32, 0.18, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_jt6pv"]
+size = Vector3(1.6, 1.2, 1.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_v3umb"]
+size = Vector3(1.6, 1.2, 1.6)
+
+[node name="RoomCrates" type="Node3D" unique_id=1054542740]
+script = ExtResource("1_erugo")
+weight = 0.8
+doors = PackedStringArray()
+
+[node name="Floor" type="StaticBody3D" parent="." unique_id=977535070]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Floor" unique_id=194212286]
+material_override = SubResource("StandardMaterial3D_ivqsm")
+mesh = SubResource("BoxMesh_swjnx")
+
+[node name="Shape" type="CollisionShape3D" parent="Floor" unique_id=258882886]
+shape = SubResource("BoxShape3D_8a8ra")
+
+[node name="Spawn_1" type="Marker3D" parent="." unique_id=220526261]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0.1, -2.5)
+
+[node name="Spawn_2" type="Marker3D" parent="." unique_id=1245110456]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0.1, 2.5)
+
+[node name="Spawn_3" type="Marker3D" parent="." unique_id=1361846942]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0.1, -4.5)
+
+[node name="Poi_loot_1" type="Marker3D" parent="." unique_id=409674213]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0.1, 4.5)
+
+[node name="Crate_1" type="StaticBody3D" parent="." unique_id=209092014]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0.6, 3.5)
+
+[node name="Mesh" type="MeshInstance3D" parent="Crate_1" unique_id=1084678381]
+material_override = SubResource("StandardMaterial3D_g83hr")
+mesh = SubResource("BoxMesh_6p2xm")
+
+[node name="Shape" type="CollisionShape3D" parent="Crate_1" unique_id=463629748]
+shape = SubResource("BoxShape3D_qklmb")
+
+[node name="Crate_2" type="StaticBody3D" parent="." unique_id=1667225487]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0.6, 3.5)
+
+[node name="Mesh" type="MeshInstance3D" parent="Crate_2" unique_id=501364939]
+material_override = SubResource("StandardMaterial3D_w7ybn")
+mesh = SubResource("BoxMesh_jt6pv")
+
+[node name="Shape" type="CollisionShape3D" parent="Crate_2" unique_id=320431544]
+shape = SubResource("BoxShape3D_v3umb")

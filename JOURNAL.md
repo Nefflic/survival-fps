@@ -190,3 +190,50 @@ A	scripts/map_generator.gd.uid
 M	scripts/pistol.gd
 ```
  6 files changed, 896 insertions(+), 39 deletions(-)
+
+## 2026-11-30 02:36 — Документ: проект и генератор карт
+Изменено:
+```
+A	docs/map-generator.md
+A	scenes/cells/boss_room.tscn
+A	scenes/cells/corridor.tscn
+A	scenes/cells/dead_end_room.tscn
+A	scenes/cells/plaza.tscn
+A	scenes/cells/room_crates.tscn
+A	scenes/cells/room_empty.tscn
+A	scenes/cells/room_pillars.tscn
+A	scenes/cells/shop.tscn
+A	scenes/rooms/corner.tscn
+A	scenes/rooms/corner_left.tscn
+A	scenes/rooms/cross.tscn
+A	scenes/rooms/dead_end.tscn
+A	scenes/rooms/jog_in_left.tscn
+A	scenes/rooms/jog_in_right.tscn
+A	scenes/rooms/jog_left.tscn
+A	scenes/rooms/jog_right.tscn
+A	scenes/rooms/plaza.tscn
+A	scenes/rooms/shop.tscn
+A	scenes/rooms/side_corner.tscn
+A	scenes/rooms/side_tee.tscn
+A	scenes/rooms/straight.tscn
+A	scenes/rooms/straight_left.tscn
+A	scenes/rooms/straight_right.tscn
+A	scenes/rooms/tee.tscn
+M	scripts/combat.gd
+M	scripts/enemy.gd
+A	scripts/grid_generator.gd
+A	scripts/grid_generator.gd.uid
+M	scripts/main.gd
+A	scripts/minimap.gd
+A	scripts/minimap.gd.uid
+M	scripts/pistol.gd
+M	scripts/player.gd
+A	scripts/room_tile.gd
+A	scripts/room_tile.gd.uid
+A	tools/make_cell_prefabs.gd
+A	tools/make_cell_prefabs.gd.uid
+A	tools/make_room_prefabs.gd
+A	tools/make_room_prefabs.gd.uid
+```
+ 40 files changed, 5911 insertions(+), 16 deletions(-)
+Дальше: Структура: маршруты из o, перемычки П

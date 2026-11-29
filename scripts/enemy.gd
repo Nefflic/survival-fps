@@ -10,6 +10,12 @@ var wander_center: Vector3
 var sees_player: bool = false
 var sense_timer: float = 0.0
 var wander_timer: float = 0.0
+var investigating: bool = false
+var searching: bool = false
+var search_left: float = 0.0
+var mark_age: float = 0.0
+var route_target: Vector3 = Vector3.ZERO
+var alert_label: Label3D
 var base_speed: float = 2.5
 var attack_damage: float = 10.0
 var part_hp := {"arms": 40.0, "legs": 40.0}
@@ -85,6 +91,12 @@ func _physics_process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	sense_timer -= delta
 	wander_timer -= delta
+	if investigating:
+		mark_age += delta
+		if searching:
+			search_left -= delta
+			if search_left <= 0.0:
+				end_investigation(true)
 
 	if sense_timer <= 0.0:
 		sense_timer = 0.2
@@ -93,6 +105,8 @@ func _physics_process(delta: float) -> void:
 		if sees_player:
 			interest_position = player.global_position
 			wander_center = interest_position
+			if investigating:
+				end_investigation(false)
 
 	if not sees_player:
 		var to_interest := interest_position - global_position
@@ -101,7 +115,14 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(agent):
 			arrived = arrived or agent.is_navigation_finished()
 
+		if investigating and not searching:
+			var to_mark := wander_center - global_position
+			to_mark.y = 0.0
+			arrived = to_mark.length() < 2.5 or mark_age > 15.0
 		if arrived and wander_timer <= 0.0:
+			if investigating and not searching:
+				searching = true
+				search_left = randf_range(3.0, 5.0)
 			interest_position = wander_center + Vector3(
 				randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0)
 			)
@@ -163,7 +184,7 @@ func attack_player() -> void:
 
 
 func hear_noise(at: Vector3) -> void:
-	if sees_player:
+	if sees_player or investigating:
 		return
 	interest_position = at
 	wander_center = at
@@ -186,6 +207,7 @@ func can_see_player() -> bool:
 
 
 func register_hit(at: Vector3, base_damage: float, hit_key: String = "") -> float:
+	notice_shot()
 	if hit_key != "" and section_hp.has(hit_key) and not section_lost.has(hit_key):
 		return hit_section(hit_key, base_damage)
 
@@ -989,3 +1011,41 @@ func die(shot_direction: Vector3) -> void:
 		cleanup.tween_property(body_root, "position:y", -0.4, 1.0)
 	cleanup.tween_callback(queue_free)
 	get_tree().create_timer(6.6).timeout.connect(queue_free)
+
+
+func notice_shot() -> void:
+	if dying or sees_player or not is_instance_valid(player):
+		return
+	if not investigating:
+		route_target = interest_position
+	investigating = true
+	searching = false
+	mark_age = 0.0
+	interest_position = player.global_position
+	wander_center = interest_position
+	wander_timer = 0.0
+	path_refresh = 0.0
+
+	if alert_label == null:
+		alert_label = Label3D.new()
+		alert_label.text = "?"
+		alert_label.font_size = 64
+		alert_label.pixel_size = 0.008
+		alert_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		alert_label.no_depth_test = true
+		alert_label.modulate = Color(1.0, 0.85, 0.2)
+		alert_label.position = Vector3(0.0, 2.3, 0.0)
+		add_child(alert_label)
+	alert_label.visible = true
+
+
+func end_investigation(return_to_route: bool) -> void:
+	investigating = false
+	searching = false
+	if alert_label != null:
+		alert_label.visible = false
+	if return_to_route:
+		interest_position = route_target
+		wander_center = route_target
+		wander_timer = 0.0
+		path_refresh = 0.0

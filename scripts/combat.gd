@@ -220,7 +220,7 @@ func build_navigation() -> void:
     mesh.agent_height = 1.8
     mesh.agent_max_climb = 0.2
     mesh.agent_max_slope = 40.0
-    mesh.cell_size = 0.15
+    mesh.cell_size = 0.25
     mesh.cell_height = 0.1
 
     var source := NavigationMeshSourceGeometryData3D.new()

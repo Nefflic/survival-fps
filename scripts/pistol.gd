@@ -36,6 +36,8 @@ const RELOAD_ROLL_DEGREES: float = -22.0
 const RELOAD_YAW_DEGREES: float = 12.0
 const AIM_PITCH_DEGREES: float = 0.5
 var aim_blend: float = 0.0
+var unsteady_blend: float = 0.0
+var unsteady_clock: float = 0.0
 const RECOIL_ANGLE_DEGREES: float = 40.0
 const RECOIL_HIP_MIN_DEGREES: float = 1.8
 const RECOIL_HIP_MAX_DEGREES: float = 3.2
@@ -121,7 +123,7 @@ func _physics_process(delta: float) -> void:
 
 	aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
 		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if bool(player.get("sprinting")):
+	if bool(player.get("sprinting")) or weapon_unsteady():
 		aiming = false
 
 	camera.fov = move_toward(camera.fov, 65.0 if aiming else 85.0, 100.0 * delta)
@@ -134,7 +136,10 @@ func _physics_process(delta: float) -> void:
 	update_reload_pose(delta)
 	update_aim_dot()
 
-	if shot_requested and sprint_blend > 0.35 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if shot_requested and weapon_unsteady() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		feedback_label.text = "Оружие болтается — стрелять нельзя"
+		feedback_remaining = 0.6
+	elif shot_requested and sprint_blend > 0.35 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		feedback_label.text = "На бегу стрелять нельзя"
 		feedback_remaining = 0.6
 	elif shot_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -471,6 +476,14 @@ func update_reload_pose(delta: float) -> void:
 	if reloading:
 		amount = smoothstep(0.0, 0.2, p) * (1.0 - smoothstep(0.75, 0.92, p))
 	var wobble: float = amount * (1.0 - smoothstep(0.72, 0.8, p))
+	unsteady_blend = move_toward(unsteady_blend, 1.0 if weapon_unsteady() else 0.0, delta * 8.0)
+	if not reloading and unsteady_blend > 0.0:
+		unsteady_clock += delta
+		reload_clock = unsteady_clock
+		amount = maxf(amount, unsteady_blend)
+		wobble = maxf(wobble, unsteady_blend)
+	elif not reloading:
+		unsteady_clock = 0.0
 
 	var roll: float = deg_to_rad(RELOAD_ROLL_DEGREES) * amount
 	roll += sin(reload_clock * 9.0) * deg_to_rad(4.0) * wobble
@@ -558,7 +571,7 @@ func update_recoil(delta: float) -> void:
 
 func update_motion(delta: float) -> void:
 	var slider: float = float(Engine.get_meta("bob_factor", 1.0))
-	var factor: float = slider * 1.5
+	var factor: float = slider * 2.25
 	var phase: float = float(player.get("bob_phase"))
 	var walk_speed_now: float = float(player.get("bob_speed"))
 	var breath: float = float(player.get("breath_time"))
@@ -1006,3 +1019,7 @@ func play_impact_sound(kind: String, point: Vector3) -> void:
 	sound.global_position = point
 	sound.finished.connect(sound.queue_free)
 	sound.play()
+
+
+func weapon_unsteady() -> bool:
+	return bool(player.get("unsteady")) or float(player.get("land_lock")) > 0.0

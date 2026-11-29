@@ -1,0 +1,83 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/room_tile.gd" id="1_euqmq"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7wdl7"]
+albedo_color = Color(0.32, 0.34, 0.36, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_sffov"]
+size = Vector3(12, 0.5, 12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_b5878"]
+size = Vector3(12, 0.5, 12)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1i418"]
+albedo_color = Color(0.48, 0.5, 0.53, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_t7lml"]
+size = Vector3(2.5, 1, 2.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_qeth6"]
+size = Vector3(2.5, 1, 2.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gagbb"]
+albedo_color = Color(0.62, 0.61, 0.56, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_va3vy"]
+size = Vector3(0.65, 2, 0.65)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7taxp"]
+size = Vector3(0.65, 2, 0.65)
+
+[node name="Plaza" type="Node3D" unique_id=1010068318]
+script = ExtResource("1_euqmq")
+kind = "plaza"
+doors = PackedStringArray()
+
+[node name="Floor" type="StaticBody3D" parent="." unique_id=258177481]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Floor" unique_id=88978381]
+material_override = SubResource("StandardMaterial3D_7wdl7")
+mesh = SubResource("BoxMesh_sffov")
+
+[node name="Shape" type="CollisionShape3D" parent="Floor" unique_id=926553262]
+shape = SubResource("BoxShape3D_b5878")
+
+[node name="Spawn_1" type="Marker3D" parent="." unique_id=734743643]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0.1, -2.5)
+
+[node name="Spawn_2" type="Marker3D" parent="." unique_id=1650536395]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0.1, 2.5)
+
+[node name="Spawn_3" type="Marker3D" parent="." unique_id=253256692]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0.1, -4.5)
+
+[node name="Poi_loot_1" type="Marker3D" parent="." unique_id=492537407]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0.1, 4.5)
+
+[node name="LandmarkBase" type="StaticBody3D" parent="." unique_id=1767044329]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="LandmarkBase" unique_id=1215898598]
+material_override = SubResource("StandardMaterial3D_1i418")
+mesh = SubResource("BoxMesh_t7lml")
+
+[node name="Shape" type="CollisionShape3D" parent="LandmarkBase" unique_id=1901111744]
+shape = SubResource("BoxShape3D_qeth6")
+
+[node name="LandmarkPillar" type="StaticBody3D" parent="." unique_id=692182365]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="LandmarkPillar" unique_id=1597622612]
+material_override = SubResource("StandardMaterial3D_gagbb")
+mesh = SubResource("BoxMesh_va3vy")
+
+[node name="Shape" type="CollisionShape3D" parent="LandmarkPillar" unique_id=691780962]
+shape = SubResource("BoxShape3D_7taxp")
+
+[node name="Spawn_4" type="Marker3D" parent="." unique_id=21617179]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0.1, -2.5)
+
+[node name="Poi_loot_2" type="Marker3D" parent="." unique_id=2062362848]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0.1, 2.5)
