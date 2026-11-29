@@ -1,6 +1,7 @@
 extends Node3D
 
 const PlayerScript = preload("res://scripts/player.gd")
+const MapGenerator = preload("res://scripts/map_generator.gd")
 
 # Каждый элемент описывает участок, а не отдельную клетку.
 # bounds: минимальные X/Z и максимальные X/Z.
@@ -74,6 +75,8 @@ var layout: Array[Dictionary] = [
 
 var floor_cells: Dictionary = {}
 var start_gates: Array[StaticBody3D] = []
+var points_of_interest: Array = []
+var map_debug_nodes: Array[Node3D] = []
 var hint_label: Label
 var spawn_groups: Array = [
 	[
@@ -95,12 +98,15 @@ var spawn_groups: Array = [
 
 
 func _ready() -> void:
-	if load_room_model():
-		reset_start_gates()
-	else:
-		build_layout()
-		build_shop()
-		build_square()
+	var generator := MapGenerator.new()
+	generator.generate(int(Engine.get_meta("map_seed", 0)))
+	layout = generator.modules
+	spawn_groups = generator.spawn_groups
+	points_of_interest = generator.points_of_interest
+	build_layout()
+	build_shop()
+	build_map_markers()
+	generator.save_ascii("user://last_map.txt")
 	setup_lighting()
 	create_player()
 	create_hud()
@@ -119,51 +125,73 @@ func _ready() -> void:
 
 
 func build_layout() -> void:
+	floor_cells.clear()
+	var min_x := 1000000
+	var max_x := -1000000
+	var min_z := 1000000
+	var max_z := -1000000
 	for module in layout:
 		var bounds: Vector4i = module["bounds"]
+		min_x = mini(min_x, bounds.x)
+		max_x = maxi(max_x, bounds.z)
+		min_z = mini(min_z, bounds.y)
+		max_z = maxi(max_z, bounds.w)
 		for x in range(bounds.x, bounds.z):
 			for z in range(bounds.y, bounds.w):
 				floor_cells[Vector2i(x, z)] = true
 
-	# Объединяем клетки в полосы пола без наложений.
-	for z in range(-45, 10):
-		var x: int = -26
-		while x < 27:
+	for z in range(min_z, max_z):
+		var x := min_x
+		while x < max_x:
 			if not floor_cells.has(Vector2i(x, z)):
 				x += 1
 				continue
-
-			var first_x: int = x
-			while x < 27 and floor_cells.has(Vector2i(x, z)):
+			var first_x := x
+			while x < max_x and floor_cells.has(Vector2i(x, z)):
 				x += 1
-
 			make_box(
 				Vector3((float(first_x) + float(x)) * 0.5, -0.25, float(z) + 0.5),
 				Vector3(float(x - first_x), 0.5, 1.0),
 				Color(0.32, 0.34, 0.36)
 			)
 
-	# Наружные границы доступного пространства.
-	for key in floor_cells:
-		var cell: Vector2i = key
-		for direction in [
-			Vector2i(1, 0), Vector2i(-1, 0),
-			Vector2i(0, 1), Vector2i(0, -1)
-		]:
-			var neighbour: Vector2i = cell + direction
-			if floor_cells.has(neighbour):
+	var wall_color := Color(0.46, 0.43, 0.39)
+	for direction in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var runs := {}
+		for key in floor_cells:
+			var cell: Vector2i = key
+			if floor_cells.has(cell + direction):
 				continue
+			var line_index: int = cell.x if direction.x != 0 else cell.y
+			var along: int = cell.y if direction.x != 0 else cell.x
+			if not runs.has(line_index):
+				runs[line_index] = []
+			runs[line_index].append(along)
 
-			var at := Vector3(
-				float(cell.x) + 0.5 + float(direction.x) * 0.5,
-				2.25,
-				float(cell.y) + 0.5 + float(direction.y) * 0.5
-			)
-			var size := Vector3(1.0, 4.5, 0.2)
-			if direction.x != 0:
-				size = Vector3(0.2, 4.5, 1.0)
-
-			make_box(at, size, Color(0.46, 0.43, 0.39))
+		for line_key in runs:
+			var values: Array = runs[line_key]
+			values.sort()
+			var start: int = values[0]
+			var previous: int = values[0]
+			values.append(1000000)
+			for i in range(1, values.size()):
+				var value: int = values[i]
+				if value == previous + 1:
+					previous = value
+					continue
+				var length: int = previous - start + 1
+				var center: float = (float(start) + float(previous) + 1.0) * 0.5
+				var at: Vector3
+				var size: Vector3
+				if direction.x != 0:
+					at = Vector3(float(line_key) + 0.5 + float(direction.x) * 0.5, 2.25, center)
+					size = Vector3(0.2, 4.5, float(length))
+				else:
+					at = Vector3(center, 2.25, float(line_key) + 0.5 + float(direction.y) * 0.5)
+					size = Vector3(float(length), 4.5, 0.2)
+				make_box(at, size, wall_color)
+				start = value
+				previous = value
 
 
 func build_shop() -> void:
@@ -320,5 +348,55 @@ func load_room_model() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_F2:
+			toggle_map_debug()
 		if event.physical_keycode == KEY_F1 and hint_label != null:
 			hint_label.visible = not hint_label.visible
+
+
+func build_map_markers() -> void:
+	var colors := {
+		"loot": Color(1.0, 0.8, 0.2),
+		"terminal": Color(0.2, 0.85, 1.0),
+		"cover": Color(0.62, 0.62, 0.68),
+	}
+	for poi in points_of_interest:
+		var marker := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.4, 0.4, 0.4)
+		marker.mesh = box
+		var material := StandardMaterial3D.new()
+		material.albedo_color = colors.get(String(poi["type"]), Color.WHITE)
+		marker.material_override = material
+		marker.position = Vector3(poi["pos"]) + Vector3(0.0, 0.3, 0.0)
+		add_child(marker)
+
+	for module in layout:
+		if String(module["role"]) != "plaza":
+			continue
+		var bounds: Vector4i = module["bounds"]
+		var center := Vector3(float(bounds.x + bounds.z) * 0.5, 0.0, float(bounds.y + bounds.w) * 0.5)
+		make_box(center + Vector3(0.0, 0.5, 0.0), Vector3(2.5, 1.0, 2.5), Color(0.48, 0.5, 0.53))
+		make_box(center + Vector3(0.0, 2.0, 0.0), Vector3(0.65, 2.0, 0.65), Color(0.62, 0.61, 0.56))
+
+	for group in spawn_groups:
+		for point in group:
+			var pillar := MeshInstance3D.new()
+			var cylinder := CylinderMesh.new()
+			cylinder.top_radius = 0.12
+			cylinder.bottom_radius = 0.12
+			cylinder.height = 3.0
+			pillar.mesh = cylinder
+			var pillar_material := StandardMaterial3D.new()
+			pillar_material.albedo_color = Color(0.9, 0.1, 0.1)
+			pillar_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			pillar.material_override = pillar_material
+			pillar.position = Vector3(point) + Vector3(0.0, 1.5, 0.0)
+			pillar.visible = false
+			add_child(pillar)
+			map_debug_nodes.append(pillar)
+
+
+func toggle_map_debug() -> void:
+	for node in map_debug_nodes:
+		node.visible = not node.visible

@@ -140,6 +140,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 18.0 * delta
 
 	apply_behavior(delta)
+	apply_dodge(delta)
+	apply_reaction(delta)
 	move_and_slide()
 	remove_sway()
 	animate(delta)
@@ -191,7 +193,10 @@ func register_hit(at: Vector3, base_damage: float, hit_key: String = "") -> floa
 	if body_root != null:
 		local = body_root.to_local(at)
 
+		if try_dodge():
+			return 0.0
 	if local.y >= 1.45:
+		react_to_hit("head", "")
 		show_popup("ГОЛОВА x1.5", true)
 		return 1.5
 
@@ -200,6 +205,7 @@ func register_hit(at: Vector3, base_damage: float, hit_key: String = "") -> floa
 		if leg_key != "":
 			return hit_section(leg_key, base_damage)
 
+	react_to_hit("torso", "")
 	show_popup("Туловище", false)
 	return 1.0
 
@@ -497,6 +503,7 @@ func leg_section_at(local: Vector3) -> String:
 
 func hit_section(key: String, base_damage: float) -> float:
 	var multiplier := 0.75
+	react_to_hit("limb", key)
 	section_hp[key] = float(section_hp[key]) - base_damage * multiplier
 	var section_name := key.get_slice(":", 1)
 	var label: String = SECTION_LABELS.get(section_name, section_name)
@@ -730,10 +737,12 @@ func remove_sway() -> void:
 		return
 	body_root.rotation.z -= sway_roll
 	body_root.rotation.y -= sway_yaw
+	body_root.rotation.x -= flinch_applied
 	body_root.position.y -= sway_lift
 	sway_roll = 0.0
 	sway_yaw = 0.0
 	sway_lift = 0.0
+	flinch_applied = 0.0
 
 
 func apply_pose_effects(delta: float) -> void:
@@ -759,6 +768,29 @@ func apply_pose_effects(delta: float) -> void:
 		for i in range(2):
 			arms[i].rotation.x = lerpf(arms[i].rotation.x, 1.25, 0.4)
 
+	for i in range(2):
+		var arm_flinch := float(limb_flinch.get("arm_%d" % i, 0.0))
+		var leg_flinch := float(limb_flinch.get("leg_%d" % i, 0.0))
+		if i < elbows.size() and elbows[i] != null:
+			elbows[i].rotation.x += arm_flinch * 0.9
+		if i < knees.size() and knees[i] != null:
+			knees[i].rotation.x -= leg_flinch * 0.8
+
+	for i in range(2):
+		var arm_side := 1.0 if i == 0 else -1.0
+		if not crawling:
+			arms[i].rotation.x = clampf(arms[i].rotation.x, -0.4, 1.45)
+		arms[i].rotation.z = -arm_side * 0.12
+
+	for i in range(2):
+		var arm_side := 1.0 if i == 0 else -1.0
+		if not crawling:
+			arms[i].rotation.x = clampf(arms[i].rotation.x, -0.4, 1.45)
+		arms[i].rotation.z = -arm_side * 0.12
+
+	flinch_applied = flinch * flinch_strength
+	body_root.rotation.x += flinch_applied
+
 	if crawling:
 		return
 
@@ -771,3 +803,189 @@ func apply_pose_effects(delta: float) -> void:
 	body_root.rotation.z += sway_roll
 	body_root.rotation.y += sway_yaw
 	body_root.position.y += sway_lift
+
+
+const HEAD_DODGE_CHANCE: float = 0.05
+var dodge_time: float = 0.0
+var dodge_cooldown: float = 0.0
+var dodge_dir: Vector3 = Vector3.ZERO
+
+
+func apply_dodge(delta: float) -> void:
+	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
+	if dodge_time <= 0.0:
+		return
+	dodge_time -= delta
+	velocity.x = dodge_dir.x * 4.0
+	velocity.z = dodge_dir.z * 4.0
+
+
+func try_dodge() -> bool:
+	if dodge_cooldown > 0.0 or crawling or dodge_time > 0.0 or dash_state != 0:
+		return false
+	if not sees_player or not is_instance_valid(player):
+		return false
+	if cached_level("leg_0") >= 1 or cached_level("leg_1") >= 1:
+		return false
+
+	var to_player := player.global_position - global_position
+	to_player.y = 0.0
+	if to_player.length() < 3.0:
+		return false
+	if randf() >= HEAD_DODGE_CHANCE:
+		return false
+
+	var direction := choose_dodge_direction()
+	if direction == Vector3.ZERO:
+		return false
+
+	dodge_dir = direction
+	dodge_time = 0.25
+	set_meta("last_dodge", Engine.get_physics_frames())
+	dodge_cooldown = 2.0
+	show_popup("УВЕРНУЛСЯ", true)
+	return true
+
+
+func choose_dodge_direction() -> Vector3:
+	var to_player := player.global_position - global_position
+	to_player.y = 0.0
+	var forward := to_player.normalized()
+	var side := Vector3(-forward.z, 0.0, forward.x)
+	var sign_value := 1.0 if randf() < 0.5 else -1.0
+	var space := get_world_3d().direct_space_state
+
+	for attempt in range(2):
+		var direction := side * sign_value
+		var origin := global_position + Vector3(0.0, 0.9, 0.0)
+		var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 1.2)
+		query.exclude = [get_rid()]
+		query.collision_mask = 1
+		if space.intersect_ray(query).is_empty():
+			return direction
+		sign_value = -sign_value
+	return Vector3.ZERO
+
+
+var dying: bool = false
+var flinch: float = 0.0
+var flinch_strength: float = 0.0
+var flinch_applied: float = 0.0
+var stagger_time: float = 0.0
+var stagger_cooldown: float = 0.0
+var knock_time: float = 0.0
+var knock_dir: Vector3 = Vector3.ZERO
+var knock_speed: float = 0.0
+var limb_flinch: Dictionary = {"arm_0": 0.0, "arm_1": 0.0, "leg_0": 0.0, "leg_1": 0.0}
+
+
+func apply_reaction(delta: float) -> void:
+	stagger_cooldown = maxf(0.0, stagger_cooldown - delta)
+	flinch = move_toward(flinch, 0.0, delta * 6.0)
+	for limb_key in limb_flinch.keys():
+		limb_flinch[limb_key] = move_toward(float(limb_flinch[limb_key]), 0.0, delta * 5.0)
+
+	if stagger_time > 0.0:
+		stagger_time -= delta
+		velocity.x *= 0.5
+		velocity.z *= 0.5
+	if knock_time > 0.0:
+		knock_time -= delta
+		velocity.x += knock_dir.x * knock_speed
+		velocity.z += knock_dir.z * knock_speed
+
+
+func react_to_hit(kind: String, key: String) -> void:
+	if dying:
+		return
+
+	var away := Vector3.ZERO
+	if is_instance_valid(player):
+		away = global_position - player.global_position
+		away.y = 0.0
+		away = away.normalized()
+
+	var strength := 0.2
+	var knock := 1.6
+	var stagger := 0.15
+	if kind == "head":
+		strength = 0.35
+		knock = 2.5
+		if dash_state != 0:
+			dash_state = 0
+			dash_cooldown = 3.0
+	elif kind == "limb":
+		strength = 0.12
+		knock = 1.2
+		var limb_id := key.get_slice(":", 0)
+		if limb_flinch.has(limb_id):
+			limb_flinch[limb_id] = 1.0
+		if limb_id.begins_with("leg"):
+			stagger = 0.25
+
+	flinch = 1.0
+	flinch_strength = strength
+
+	if stagger_cooldown <= 0.0:
+		stagger_cooldown = 0.5
+		stagger_time = stagger
+		knock_time = 0.12
+		knock_dir = away
+		knock_speed = knock
+
+
+func die(shot_direction: Vector3) -> void:
+	if dying:
+		return
+	dying = true
+	set_meta("dying", true)
+	set_physics_process(false)
+	velocity = Vector3.ZERO
+	set_deferred("collision_layer", 0)
+	set_deferred("collision_mask", 0)
+	if body_collision != null:
+		body_collision.set_deferred("disabled", true)
+	for shape_key in section_shapes:
+		(section_shapes[shape_key] as CollisionShape3D).set_deferred("disabled", true)
+
+	var flat := Vector3(shot_direction.x, 0.0, shot_direction.z)
+	var fall_back := true
+	var push := Vector3.ZERO
+	if flat.length() > 0.01:
+		fall_back = flat.dot(-global_basis.z) < 0.0
+		push = flat.normalized() * 0.3
+
+	var pitch := 1.5 if fall_back else -1.5
+	if crawling:
+		pitch = -1.5
+
+	var fall := create_tween()
+	fall.set_parallel(true)
+	if body_root != null:
+		fall.tween_property(body_root, "rotation:x", pitch, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		fall.tween_property(body_root, "position:y", 0.14, 0.45)
+		fall.tween_property(body_root, "rotation:z", 0.0, 0.2)
+		fall.tween_property(body_root, "rotation:y", 0.0, 0.2)
+	var star := randf() < 0.3
+	for i in range(mini(2, arms.size())):
+		var side := 1.0 if i == 0 else -1.0
+		fall.tween_property(arms[i], "rotation:x", 0.0 if star else randf_range(-0.2, 0.35), 0.45)
+		fall.tween_property(arms[i], "rotation:z", -side * (randf_range(1.15, 1.45) if star else randf_range(0.2, 0.5)), 0.45)
+	for i in range(mini(2, legs.size())):
+		var side := 1.0 if i == 0 else -1.0
+		fall.tween_property(legs[i], "rotation:x", 0.0 if star else randf_range(-0.3, 0.3), 0.45)
+		fall.tween_property(legs[i], "rotation:z", -side * (randf_range(0.35, 0.55) if star else randf_range(0.1, 0.25)), 0.45)
+	for i in range(mini(2, knees.size())):
+		if knees[i] != null:
+			fall.tween_property(knees[i], "rotation:x", -0.2, 0.45)
+	for i in range(mini(2, elbows.size())):
+		if elbows[i] != null:
+			fall.tween_property(elbows[i], "rotation:x", 0.05 if star else 0.25, 0.45)
+	fall.tween_property(self, "global_position", global_position + push, 0.3)
+
+	var cleanup := create_tween()
+	cleanup.tween_interval(5.45)
+	if body_root != null:
+		cleanup.tween_property(body_root, "position:y", -0.4, 1.0)
+	cleanup.tween_callback(queue_free)
+	get_tree().create_timer(6.6).timeout.connect(queue_free)

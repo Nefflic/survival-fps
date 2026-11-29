@@ -356,6 +356,7 @@ func near_exit() -> bool:
 
 func enter_next_stage() -> void:
     stage_number += 1
+    get_tree().call_group("impact_fx", "queue_free")
 
     # Персонажа не пересоздаём: здоровье и оружие сохраняются.
     player.global_position = Vector3(0.0, 0.1, 1.0)

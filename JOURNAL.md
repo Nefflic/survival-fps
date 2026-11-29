@@ -178,3 +178,15 @@ M	scripts/enemy.gd
 ```
  1 file changed, 126 insertions(+)
 Дальше: Поведение зомби при травмах
+
+## 2026-11-30 00:09 — Сохранение 2026-11-30 00:09
+Изменено:
+```
+M	scripts/combat.gd
+M	scripts/enemy.gd
+M	scripts/main.gd
+A	scripts/map_generator.gd
+A	scripts/map_generator.gd.uid
+M	scripts/pistol.gd
+```
+ 6 files changed, 896 insertions(+), 39 deletions(-)

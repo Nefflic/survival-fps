@@ -54,6 +54,8 @@ var muzzle_light: OmniLight3D
 var muzzle_flash: MeshInstance3D
 var gas_particles: CPUParticles3D
 var flash_tween: Tween
+const BARREL_ZERO_DISTANCE: float = 15.0
+var aim_dot: Control
 
 
 func _ready() -> void:
@@ -72,6 +74,8 @@ func _ready() -> void:
 	weapon_mesh.position = Vector3(0.28, -0.25, -0.55)
 	build_pistol_model()
 	setup_muzzle_effects()
+	setup_aim_dot()
+	setup_impacts()
 
 	var hud := CanvasLayer.new()
 	add_child(hud)
@@ -128,6 +132,7 @@ func _physics_process(delta: float) -> void:
 	update_slide(delta)
 	update_recoil(delta)
 	update_reload_pose(delta)
+	update_aim_dot()
 
 	if shot_requested and sprint_blend > 0.35 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		feedback_label.text = "На бегу стрелять нельзя"
@@ -172,8 +177,14 @@ func fire() -> void:
 		randf_range(-spread, spread),
 		-1.0
 	).normalized()
-	var direction := camera.global_basis * local_direction
-	var origin := camera.global_position
+	var hip := 1.0 - aim_blend
+	var muzzle_transform := muzzle_node.global_transform if muzzle_node != null else camera.global_transform
+	var barrel_forward := -muzzle_transform.basis.z
+	var camera_forward := -camera.global_basis.z
+	var shot_forward := camera_forward.slerp(barrel_forward, hip).normalized()
+	var shot_basis := Basis.looking_at(shot_forward, camera.global_basis.y)
+	var direction := shot_basis * local_direction
+	var origin := camera.global_position.lerp(muzzle_transform.origin, hip)
 
 	var query := PhysicsRayQueryParameters3D.create(
 		origin, origin + direction * 100.0
@@ -195,7 +206,7 @@ func fire() -> void:
 				dealt = damage * float(target.call("register_hit", hit["position"], damage, hit_part))
 			var hp: float = float(target.get_meta("target_hp")) - dealt
 			target.set_meta("target_hp", hp)
-			feedback_label.text = "Попадание | Осталось HP: %.0f" % maxf(0.0, hp)
+			feedback_label.text = "Мимо: увернулся" if dealt <= 0.0 else "Попадание | Осталось HP: %.0f" % maxf(0.0, hp)
 			if hp <= 0.0:
 				if (
 					target is CharacterBody3D
@@ -203,10 +214,15 @@ func fire() -> void:
 					and combat != null
 				):
 					combat.register_kill()
-				target.queue_free()
+				if target.has_method("die"):
+					target.call("die", direction)
+				else:
+					target.queue_free()
 				feedback_label.text = "Мишень уничтожена"
 			feedback_remaining = 0.8
 
+	if not hit.is_empty():
+		spawn_impact(hit, direction)
 	apply_recoil()
 	weapon_mesh.position.z += 0.05 if aiming else 0.1
 
@@ -445,7 +461,7 @@ func update_reload_pose(delta: float) -> void:
 	if crosshair_node == null:
 		crosshair_node = get_tree().get_first_node_in_group("crosshair") as Control
 	if crosshair_node != null:
-		crosshair_node.visible = not aiming
+		crosshair_node.visible = false
 
 	var reloading := reload_remaining > 0.0
 	var p := reload_progress()
@@ -583,6 +599,11 @@ func update_motion(delta: float) -> void:
 	) * sprint_blend
 
 	motion_offset = pos
+	rot += Vector3(
+		atan2(0.22, BARREL_ZERO_DISTANCE),
+		atan2(0.28, BARREL_ZERO_DISTANCE),
+		0.0
+	) * (1.0 - aim_blend)
 	motion_rot = rot
 
 
@@ -691,3 +712,297 @@ func play_muzzle_effects() -> void:
 
 	gas_particles.restart()
 	gas_particles.emitting = true
+
+
+func setup_aim_dot() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+
+	aim_dot = Control.new()
+	aim_dot.size = Vector2(12.0, 12.0)
+	aim_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aim_dot.visible = false
+	layer.add_child(aim_dot)
+
+	var bars := [
+		[Vector2(0.0, 4.0), Vector2(12.0, 4.0), Color(0.0, 0.0, 0.0, 0.55)],
+		[Vector2(4.0, 0.0), Vector2(4.0, 12.0), Color(0.0, 0.0, 0.0, 0.55)],
+		[Vector2(1.0, 5.0), Vector2(10.0, 2.0), Color(1.0, 1.0, 1.0, 0.95)],
+		[Vector2(5.0, 1.0), Vector2(2.0, 10.0), Color(1.0, 1.0, 1.0, 0.95)],
+	]
+	for bar in bars:
+		var rect := ColorRect.new()
+		rect.position = bar[0]
+		rect.size = bar[1]
+		rect.color = bar[2]
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		aim_dot.add_child(rect)
+
+
+func update_aim_dot() -> void:
+	if aim_dot == null or muzzle_node == null:
+		return
+
+	var wanted := bool(Engine.get_meta("aim_dot", true)) \
+		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+		and aim_blend < 0.4 and wall_amount < 0.6 and sprint_blend < 0.35
+	aim_dot.visible = wanted
+	if not wanted:
+		return
+
+	var origin := muzzle_node.global_position
+	var target := origin - muzzle_node.global_basis.z * 60.0
+	var query := PhysicsRayQueryParameters3D.create(origin, target)
+	query.exclude = [player.get_rid()]
+	query.collide_with_areas = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		target = hit["position"]
+
+	if camera.is_position_behind(target):
+		aim_dot.visible = false
+		return
+	aim_dot.position = camera.unproject_position(target) - aim_dot.size * 0.5
+
+
+var impact_streams: Dictionary = {}
+var impact_holes: Array[Node3D] = []
+var impact_soft: Texture2D
+var impact_hole_material: StandardMaterial3D
+var impact_hole_mesh: QuadMesh
+var impact_dust_mesh: QuadMesh
+var impact_blood_mesh: QuadMesh
+var impact_spark_mesh: BoxMesh
+
+
+func setup_impacts() -> void:
+	var soft_gradient := Gradient.new()
+	soft_gradient.set_color(0, Color(1, 1, 1, 1))
+	soft_gradient.set_color(1, Color(1, 1, 1, 0))
+	var soft := GradientTexture2D.new()
+	soft.gradient = soft_gradient
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	soft.width = 64
+	soft.height = 64
+	impact_soft = soft
+
+	impact_dust_mesh = make_particle_quad(0.14, soft)
+	impact_blood_mesh = make_particle_quad(0.07, soft)
+
+	var spark_material := StandardMaterial3D.new()
+	spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_material.vertex_color_use_as_albedo = true
+	impact_spark_mesh = BoxMesh.new()
+	impact_spark_mesh.size = Vector3(0.012, 0.012, 0.04)
+	impact_spark_mesh.material = spark_material
+
+	var hole_gradient := Gradient.new()
+	hole_gradient.offsets = PackedFloat32Array([0.0, 0.5, 0.85, 1.0])
+	hole_gradient.colors = PackedColorArray([
+		Color(0.02, 0.02, 0.02, 1.0),
+		Color(0.05, 0.05, 0.05, 0.95),
+		Color(0.15, 0.14, 0.13, 0.35),
+		Color(0.15, 0.14, 0.13, 0.0),
+	])
+	var hole_texture := GradientTexture2D.new()
+	hole_texture.gradient = hole_gradient
+	hole_texture.fill = GradientTexture2D.FILL_RADIAL
+	hole_texture.fill_from = Vector2(0.5, 0.5)
+	hole_texture.fill_to = Vector2(1.0, 0.5)
+	hole_texture.width = 64
+	hole_texture.height = 64
+
+	impact_hole_material = StandardMaterial3D.new()
+	impact_hole_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	impact_hole_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	impact_hole_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	impact_hole_material.albedo_texture = hole_texture
+	impact_hole_mesh = QuadMesh.new()
+	impact_hole_mesh.size = Vector2(0.09, 0.09)
+
+	impact_streams["wall"] = make_impact_stream(0)
+	impact_streams["flesh"] = make_impact_stream(1)
+
+
+func make_particle_quad(size: float, texture: Texture2D) -> QuadMesh:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.vertex_color_use_as_albedo = true
+	material.albedo_texture = texture
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.billboard_keep_scale = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	quad.material = material
+	return quad
+
+
+func make_impact_stream(kind: int) -> AudioStreamWAV:
+	var sample_rate: int = 22050
+	var duration: float = 0.14 if kind == 0 else 0.18
+	var count := int(duration * float(sample_rate))
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 700 + kind
+
+	for i in range(count):
+		var t: float = float(i) / float(sample_rate)
+		var noise: float = rng.randf_range(-1.0, 1.0)
+		var sample: float = 0.0
+		if kind == 0:
+			sample = noise * exp(-t * 70.0) * 0.5
+			sample += sin(TAU * 2400.0 * t) * exp(-t * 90.0) * 0.12
+		else:
+			sample = noise * exp(-t * 45.0) * 0.25
+			sample += sin(TAU * 85.0 * t) * exp(-t * 20.0) * 0.55
+		sample *= minf(1.0, t / 0.001)
+		bytes.encode_s16(i * 2, int(clampf(sample, -1.0, 1.0) * 32767.0))
+
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.data = bytes
+	return stream
+
+
+func make_burst(
+	mesh: Mesh, amount: int, lifetime: float, direction: Vector3, spread: float,
+	speed_min: float, speed_max: float, gravity_vector: Vector3,
+	start_color: Color, end_color: Color, scale_min: float, scale_max: float, grow: float
+) -> CPUParticles3D:
+	var particles := CPUParticles3D.new()
+	particles.emitting = false
+	particles.one_shot = true
+	particles.amount = amount
+	particles.lifetime = lifetime
+	particles.explosiveness = 0.95
+	particles.local_coords = false
+	particles.direction = direction
+	particles.spread = spread
+	particles.initial_velocity_min = speed_min
+	particles.initial_velocity_max = speed_max
+	particles.gravity = gravity_vector
+	particles.scale_amount_min = scale_min
+	particles.scale_amount_max = scale_max
+
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 1.0))
+	curve.add_point(Vector2(1.0, grow))
+	particles.scale_amount_curve = curve
+
+	var ramp := Gradient.new()
+	ramp.set_color(0, start_color)
+	ramp.set_color(1, end_color)
+	particles.color_ramp = ramp
+	particles.mesh = mesh
+	return particles
+
+
+func emit_burst(particles: CPUParticles3D, at: Vector3, life: float) -> void:
+	get_tree().current_scene.add_child(particles)
+	particles.add_to_group("impact_fx")
+	particles.global_position = at
+	particles.restart()
+	particles.emitting = true
+	get_tree().create_timer(life).timeout.connect(particles.queue_free)
+
+
+func spawn_impact(hit: Dictionary, direction: Vector3) -> void:
+	if impact_soft == null:
+		return
+
+	var point: Vector3 = hit["position"]
+	var normal: Vector3 = hit["normal"]
+	var collider := hit["collider"] as Node
+
+	var zombie: Node = null
+	if collider != null and collider.has_meta("hit_owner"):
+		var owner_ref: Variant = collider.get_meta("hit_owner")
+		if is_instance_valid(owner_ref):
+			zombie = owner_ref as Node
+	elif collider != null and collider.has_meta("target_hp"):
+		zombie = collider
+
+	if zombie != null:
+		if int(zombie.get_meta("last_dodge", -1)) == Engine.get_physics_frames():
+			return
+		var head_hit := false
+		if zombie is Node3D:
+			head_hit = (zombie as Node3D).to_local(point).y >= 1.45
+		var amount := 14
+		if zombie.is_queued_for_deletion() or bool(zombie.get_meta("dying", false)):
+			amount = 30
+		elif head_hit:
+			amount = 22
+		spawn_blood(point, normal, direction, amount)
+		play_impact_sound("flesh", point)
+	else:
+		spawn_dust(point, normal)
+		spawn_hole(point, normal)
+		play_impact_sound("wall", point)
+
+
+func spawn_blood(point: Vector3, normal: Vector3, direction: Vector3, amount: int) -> void:
+	var spray := (normal - direction.normalized() * 0.5).normalized()
+	var blood := make_burst(
+		impact_blood_mesh, amount, 0.55, spray, 38.0, 1.2, 3.8, Vector3(0.0, -9.0, 0.0),
+		Color(0.6, 0.03, 0.03, 0.95), Color(0.35, 0.0, 0.0, 0.0), 0.5, 1.1, 0.6
+	)
+	emit_burst(blood, point + normal * 0.02, 1.2)
+
+
+func spawn_dust(point: Vector3, normal: Vector3) -> void:
+	var dust := make_burst(
+		impact_dust_mesh, 8, 0.5, normal, 55.0, 0.6, 1.8, Vector3(0.0, -1.5, 0.0),
+		Color(0.78, 0.75, 0.7, 0.55), Color(0.7, 0.68, 0.64, 0.0), 0.6, 1.0, 2.2
+	)
+	emit_burst(dust, point + normal * 0.02, 1.2)
+
+	var sparks := make_burst(
+		impact_spark_mesh, 5, 0.25, normal, 35.0, 2.5, 5.5, Vector3(0.0, -9.8, 0.0),
+		Color(1.0, 0.85, 0.5, 1.0), Color(1.0, 0.4, 0.1, 0.0), 0.7, 1.2, 0.2
+	)
+	emit_burst(sparks, point + normal * 0.02, 0.8)
+
+
+func spawn_hole(point: Vector3, normal: Vector3) -> void:
+	var hole := MeshInstance3D.new()
+	hole.mesh = impact_hole_mesh
+	hole.material_override = impact_hole_material
+	hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_tree().current_scene.add_child(hole)
+	hole.add_to_group("impact_fx")
+
+	var up := Vector3.UP if absf(normal.y) < 0.99 else Vector3.RIGHT
+	hole.look_at_from_position(point + normal * 0.004, point + normal, up)
+	hole.rotate_object_local(Vector3(0.0, 0.0, 1.0), randf() * TAU)
+
+	for index in range(impact_holes.size() - 1, -1, -1):
+		if not is_instance_valid(impact_holes[index]):
+			impact_holes.remove_at(index)
+	impact_holes.append(hole)
+	if impact_holes.size() > 40:
+		var oldest: Node3D = impact_holes.pop_front()
+		if is_instance_valid(oldest):
+			oldest.queue_free()
+
+
+func play_impact_sound(kind: String, point: Vector3) -> void:
+	var sound := AudioStreamPlayer3D.new()
+	sound.stream = impact_streams[kind]
+	sound.volume_db = -6.0
+	sound.pitch_scale = randf_range(0.9, 1.1)
+	sound.unit_size = 6.0
+	sound.max_distance = 40.0
+	get_tree().current_scene.add_child(sound)
+	sound.add_to_group("impact_fx")
+	sound.global_position = point
+	sound.finished.connect(sound.queue_free)
+	sound.play()
