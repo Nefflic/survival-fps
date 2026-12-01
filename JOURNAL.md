@@ -237,3 +237,14 @@ A	tools/make_room_prefabs.gd.uid
 ```
  40 files changed, 5911 insertions(+), 16 deletions(-)
 Дальше: Структура: маршруты из o, перемычки П
+
+## 2026-12-01 15:22 — Сохранение 2026-12-01 15:22
+Изменено:
+```
+M	scripts/grid_generator.gd
+A	scripts/street_rules.gd
+A	scripts/street_rules.gd.uid
+A	tools/check_maps.gd
+A	tools/check_maps.gd.uid
+```
+ 5 files changed, 229 insertions(+), 5 deletions(-)

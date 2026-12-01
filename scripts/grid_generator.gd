@@ -12,6 +12,7 @@ const SIDES := ["N", "E", "S", "W"]
 const DIRS := {"N": Vector2i(0, 1), "E": Vector2i(1, 0), "S": Vector2i(0, -1), "W": Vector2i(-1, 0)}
 const OPPOSITE := {"N": "S", "E": "W", "S": "N", "W": "E"}
 const LANES := ["left", "center", "right"]
+const StreetRules = preload("res://scripts/street_rules.gd")
 
 var rng := RandomNumberGenerator.new()
 var seed_value: int = 0
@@ -34,6 +35,8 @@ var plaza_center := Vector2i(-99, -99)
 var plaza_max_cells: int = 12
 var route_of: Dictionary = {}
 var goals: Array = []
+var bridges: Array = []
+var bridge_cells: Dictionary = {}
 
 
 func generate(parent: Node3D, requested_seed: int = 0) -> void:
@@ -69,6 +72,7 @@ func generate(parent: Node3D, requested_seed: int = 0) -> void:
     instantiate_rooms()
     build_walls()
     build_fillers()
+    StreetRules.build_bridge_visuals(self)
     make_gate_specs()
     collect_points()
     build_spawn_groups()
@@ -482,6 +486,9 @@ func glyph(c: Vector2i) -> String:
         "plaza":
             return "P"
         "corridor":
+            for bridge in bridges:
+                if bridge["closed"] and bridge["cells"].has(c):
+                    return "п"
             return "П"
         "dead_end":
             return "e"
@@ -511,6 +518,7 @@ func ascii_map() -> String:
     text += "\nЛегенда (верх схемы — дальний конец карты, низ — магазин):\n"
     text += "  P  площадь (одна или несколько клеток без внутренних стен)\n"
     text += "  П  коридор-перемычка (проход шириной 4 м)\n"
+    text += "  п  закрытая перемычка (проход сквозь здание, с потолком)\n"
     text += "  s  комната рядом с магазином\n"
     text += "  o  обычная комната\n"
     text += "  K  финальная комната (боссы и помощники)\n"
@@ -519,6 +527,11 @@ func ascii_map() -> String:
     text += "  |  открытый проход север-юг между комнатами\n"
     text += "  #  пусто или стена\n"
     text += "Одна клетка = 12 x 12 м, проход шириной 4 м.\n"
+    var closed_total := 0
+    for bridge in bridges:
+        if bridge["closed"]:
+            closed_total += 1
+    text += "Перемычек: %d, закрытых: %d\n" % [bridges.size(), closed_total]
     return text
 
 
@@ -746,7 +759,7 @@ func close_dead_ends() -> void:
                 continue
             var any := {}
             for other in links.keys():
-                if other != START_CELL and other != d:
+                if other != START_CELL and other != d and not bridge_cells.has(other):
                     any[other] = true
             if connect_to_targets(d, any):
                 changed = true
@@ -762,6 +775,8 @@ func close_dead_ends() -> void:
 func build_skeleton() -> void:
     route_of.clear()
     goals.clear()
+    bridges.clear()
+    bridge_cells.clear()
     link(START_CELL, "W")
     link(START_CELL, "E")
     link(START_CELL, "N")
@@ -802,7 +817,7 @@ func build_skeleton() -> void:
 
     join_goals()
 
-    add_bridges()
+    StreetRules.add_bridges(self)
     close_dead_ends()
 
 
@@ -873,7 +888,7 @@ func assign_rooms() -> void:
             kind = "normal"
         elif links[c].size() == 1:
             kind = "dead_end"
-        elif links[c].size() == 2 and c.y > 0 and rng.randf() < 0.85:
+        elif bridge_cells.has(c):
             kind = "corridor"
         var options := cell_options(kind)
         if options.is_empty() and kind != "normal":
@@ -978,7 +993,7 @@ func close_loops() -> void:
                 continue
             var any := {}
             for other in links.keys():
-                if other != START_CELL and other != d:
+                if other != START_CELL and other != d and not bridge_cells.has(other):
                     any[other] = true
             if connect_to_targets(d, any):
                 changed = true
@@ -1064,7 +1079,7 @@ func block_ok(x0: int, y0: int, w: int, h: int) -> bool:
     for x in range(x0, x0 + w):
         for y in range(y0, y0 + h):
             var c := Vector2i(x, y)
-            if not links.has(c) or c == START_CELL or goals.has(c) or c.y == 0:
+            if not links.has(c) or c == START_CELL or goals.has(c) or c.y == 0 or bridge_cells.has(c):
                 return false
     return true
 
