@@ -248,3 +248,42 @@ A	tools/check_maps.gd
 A	tools/check_maps.gd.uid
 ```
  5 files changed, 229 insertions(+), 5 deletions(-)
+
+## 2026-12-02 18:24 — Сохранение 2026-12-02 18:24
+Изменено:
+```
+M	scripts/combat.gd
+A	scripts/combat.gd.bak4
+M	scripts/enemy.gd
+A	scripts/enemy.gd.bak4
+A	scripts/enemy.gd.bak8
+M	scripts/grid_generator.gd
+A	scripts/grid_generator.gd.bak3
+A	scripts/grid_generator.gd.bak4
+A	scripts/grid_generator.gd.bak5
+A	scripts/grid_generator.gd.bak7
+M	scripts/main.gd
+A	scripts/main.gd.bak4
+M	scripts/minimap.gd
+A	scripts/minimap.gd.bak3
+M	scripts/pistol.gd
+A	scripts/pistol.gd.bak4
+A	scripts/street_build.gd
+A	scripts/street_build.gd.bak4
+A	scripts/street_build.gd.bak5
+A	scripts/street_build.gd.bak6
+A	scripts/street_build.gd.bak7
+A	scripts/street_build.gd.bak8
+A	scripts/street_build.gd.uid
+A	scripts/street_skeleton.gd
+A	scripts/street_skeleton.gd.bak2
+A	scripts/street_skeleton.gd.bak3
+A	scripts/street_skeleton.gd.bak5
+A	scripts/street_skeleton.gd.bak6
+A	scripts/street_skeleton.gd.bak7
+A	scripts/street_skeleton.gd.uid
+A	tools/check_skeleton.gd
+A	tools/check_skeleton.gd.bak2
+A	tools/check_skeleton.gd.uid
+```
+ 33 files changed, 14638 insertions(+), 26 deletions(-)

@@ -169,7 +169,7 @@ func fire() -> void:
 	shot_audio.play()
 	var combat := get_tree().current_scene.get_node_or_null("Combat")
 	if combat != null:
-		combat.emit_noise(player.global_position, 22.0)
+		combat.emit_noise(player.global_position, 36.0)
 	ammo -= 1
 	slide_time = 0.0
 	eject_casing()

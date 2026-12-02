@@ -12,6 +12,8 @@ const SIDES := ["N", "E", "S", "W"]
 const DIRS := {"N": Vector2i(0, 1), "E": Vector2i(1, 0), "S": Vector2i(0, -1), "W": Vector2i(-1, 0)}
 const OPPOSITE := {"N": "S", "E": "W", "S": "N", "W": "E"}
 const LANES := ["left", "center", "right"]
+const SPAWNS_PER_WAVE: int = 9
+const StreetBuild = preload("res://scripts/street_build.gd")
 const StreetRules = preload("res://scripts/street_rules.gd")
 
 var rng := RandomNumberGenerator.new()
@@ -35,6 +37,10 @@ var plaza_center := Vector2i(-99, -99)
 var plaza_max_cells: int = 12
 var route_of: Dictionary = {}
 var goals: Array = []
+var street_mode: bool = true
+var skeleton: RefCounted = null
+var skind: Dictionary = {}
+var grid_rows: int = 8
 var bridges: Array = []
 var bridge_cells: Dictionary = {}
 
@@ -64,14 +70,23 @@ func generate(parent: Node3D, requested_seed: int = 0) -> void:
         push_error("Нет префаба типа start в " + ROOMS_DIR)
         return
 
-    build_skeleton()
     var start_proto: Dictionary = starts[0]
-    place_cell(START_CELL, {"proto": start_proto, "rot": 0, "doors": derived_doors(START_CELL)})
-    assign_rooms()
+    var street_ok: bool = street_mode and StreetBuild.build_street_skeleton(self)
+    if street_ok:
+        place_cell(START_CELL, {"proto": start_proto, "rot": 0, "doors": derived_doors(START_CELL)})
+        StreetBuild.assign_street_rooms(self)
+    else:
+        street_mode = false
+        skind.clear()
+        grid_rows = GRID_D
+        build_skeleton()
+        place_cell(START_CELL, {"proto": start_proto, "rot": 0, "doors": derived_doors(START_CELL)})
+        assign_rooms()
 
     instantiate_rooms()
     build_walls()
     build_fillers()
+    StreetBuild.build_trope_visuals(self)
     StreetRules.build_bridge_visuals(self)
     make_gate_specs()
     collect_points()
@@ -359,7 +374,7 @@ func seal(c: Vector2i, side: String, idx: int) -> void:
 
 func build_fillers() -> void:
     for gx in range(-1, GRID_W + 1):
-        for r in range(-1, GRID_D + 1):
+        for r in range(-1, grid_rows + 1):
             var c := Vector2i(gx, r)
             if cells.has(c):
                 continue
@@ -425,12 +440,16 @@ func collect_points() -> void:
 
         for marker in node.find_children("Spawn*", "Marker3D", true, false):
             var p: Vector3 = (marker as Node3D).global_position
+            if street_mode and not StreetBuild.marker_ok(self, c, p):
+                continue
             spawn_points.append({"pos": Vector3(p.x, 0.1, p.z), "lane": lane, "dist": int(distances[c])})
 
         for marker in node.find_children("Poi*", "Marker3D", true, false):
             var p: Vector3 = (marker as Node3D).global_position
             var parts := String(marker.name).split("_")
             var kind := parts[1] if parts.size() > 1 else "loot"
+            if street_mode and not StreetBuild.marker_ok(self, c, p):
+                continue
             points_of_interest.append({"pos": Vector3(p.x, 0.1, p.z), "type": kind, "room": String(node.name)})
 
 
@@ -455,8 +474,13 @@ func build_spawn_groups() -> void:
             if not by_lane.is_empty():
                 spawn_groups[wave].append(by_lane[rng.randi_range(0, by_lane.size() - 1)]["pos"])
         var source: Array = candidates if not candidates.is_empty() else usable
-        while spawn_groups[wave].size() < 3 and not source.is_empty():
-            spawn_groups[wave].append(source[rng.randi_range(0, source.size() - 1)]["pos"])
+        while spawn_groups[wave].size() < SPAWNS_PER_WAVE and not source.is_empty():
+            var pick: Vector3 = source[rng.randi_range(0, source.size() - 1)]["pos"]
+            var tries: int = 0
+            while spawn_groups[wave].has(pick) and tries < 8:
+                pick = source[rng.randi_range(0, source.size() - 1)]["pos"]
+                tries += 1
+            spawn_groups[wave].append(pick)
 
 
 func linked(c: Vector2i, side: String) -> bool:
@@ -474,6 +498,8 @@ func linked(c: Vector2i, side: String) -> bool:
 func glyph(c: Vector2i) -> String:
     if not cells.has(c):
         return "#"
+    if street_mode and skind.has(c):
+        return StreetBuild.glyph_of(self, c)
     if plaza_block.has(c):
         return "P"
     if c.y == 0 and absi(c.x - START_CELL.x) == 1:
@@ -539,7 +565,7 @@ func save_ascii(path: String) -> void:
     var file := FileAccess.open(path, FileAccess.WRITE)
     if file == null:
         return
-    file.store_string(ascii_map())
+    file.store_string(StreetBuild.ascii_text(self))
     file.close()
     print("Карта сохранена: ", ProjectSettings.globalize_path(path), " | seed: ", seed_value)
 
@@ -1114,6 +1140,8 @@ func find_plaza_block() -> void:
 
 
 func floor_rects(c: Vector2i) -> Array:
+    if street_mode and StreetBuild.is_narrow(self, c):
+        return StreetBuild.u_floor(self, c)
     var h := CELL * 0.5
     var k := DOOR * 0.5
     if String(cells[c]["proto"]["kind"]) != "corridor":
@@ -1135,6 +1163,8 @@ func floor_rects(c: Vector2i) -> Array:
 
 
 func wall_segments(c: Vector2i) -> Array:
+    if street_mode and StreetBuild.is_narrow(self, c):
+        return StreetBuild.u_segments(self, c)
     var out: Array = []
     var h := CELL * 0.5
     var k := DOOR * 0.5
@@ -1142,6 +1172,8 @@ func wall_segments(c: Vector2i) -> Array:
     for side in SIDES:
         var neighbor: Vector2i = c + DIRS[side]
         var open: bool = links.has(c) and links[c].has(side) and cells.has(neighbor)
+        if street_mode and open and not corridor and StreetBuild.skip_wall(self, c, neighbor):
+            continue
 
         if corridor:
             match side:

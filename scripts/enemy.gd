@@ -45,6 +45,9 @@ var body_collision: CollisionShape3D
 
 func _ready() -> void:
 	set_meta("target_hp", 100.0)
+	add_to_group("zombies")
+	base_speed *= randf_range(0.88, 1.15)
+	speed = base_speed
 	wander_center = global_position
 	interest_position = global_position
 
@@ -100,7 +103,7 @@ func _physics_process(delta: float) -> void:
 
 	if sense_timer <= 0.0:
 		sense_timer = 0.2
-		sees_player = can_see_player()
+		sees_player = hunting or can_see_player()
 
 		if sees_player:
 			interest_position = player.global_position
@@ -151,8 +154,9 @@ func _physics_process(delta: float) -> void:
 
 			if not agent.is_navigation_finished() and direction.length() > 0.05:
 				direction = direction.normalized()
-				velocity.x = direction.x * speed
-				velocity.z = direction.z * speed
+				var run_speed: float = speed * (HUNT_SPEED if hunting else 1.0)
+				velocity.x = direction.x * run_speed
+				velocity.z = direction.z * run_speed
 	elif absf(offset.y) < 1.5 and attack_cooldown <= 0.0:
 		attack_player()
 		attack_cooldown = attack_interval
@@ -161,6 +165,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 18.0 * delta
 
 	apply_behavior(delta)
+	apply_anticolumn(delta)
 	apply_dodge(delta)
 	apply_reaction(delta)
 	move_and_slide()
@@ -193,7 +198,7 @@ func hear_noise(at: Vector3) -> void:
 
 
 func can_see_player() -> bool:
-	if global_position.distance_to(player.global_position) > 12.0:
+	if global_position.distance_to(player.global_position) > VISION_RADIUS:
 		return false
 
 	var start := global_position + Vector3(0.0, 1.4, 0.0)
@@ -208,6 +213,7 @@ func can_see_player() -> bool:
 
 func register_hit(at: Vector3, base_damage: float, hit_key: String = "") -> float:
 	notice_shot()
+	start_hunting()
 	if hit_key != "" and section_hp.has(hit_key) and not section_lost.has(hit_key):
 		return hit_section(hit_key, base_damage)
 
@@ -1049,3 +1055,92 @@ func end_investigation(return_to_route: bool) -> void:
 		wander_center = route_target
 		wander_timer = 0.0
 		path_refresh = 0.0
+
+
+const VISION_RADIUS: float = 48.0
+const HUNT_SPEED: float = 1.7
+var hunting: bool = false
+
+
+func start_hunting() -> void:
+	if hunting or dying:
+		return
+	hunting = true
+	sees_player = true
+	sense_timer = 0.0
+	if is_instance_valid(player):
+		interest_position = player.global_position
+		wander_center = interest_position
+	if investigating:
+		end_investigation(false)
+	if is_instance_valid(alert_label):
+		alert_label.text = "!"
+
+const AVOID_RANGE: float = 7.0
+const AVOID_CONE: float = 0.8
+var avoid_blend: float = 0.0
+var avoid_side: float = 0.0
+
+
+func side_is_clear(direction: Vector3) -> bool:
+	var origin := global_position + Vector3(0.0, 0.9, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 1.3)
+	query.exclude = [get_rid()]
+	query.collision_mask = 1
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func apply_anticolumn(delta: float) -> void:
+	if not is_instance_valid(player) or dying or not sees_player:
+		avoid_blend = move_toward(avoid_blend, 0.0, delta * 3.0)
+		return
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var flat_speed := flat.length()
+	var to_player := player.global_position - global_position
+	to_player.y = 0.0
+	var my_distance := to_player.length()
+	if flat_speed < 0.1 or my_distance < 3.0:
+		avoid_blend = move_toward(avoid_blend, 0.0, delta * 3.0)
+		return
+
+	var forward := to_player / my_distance
+	var side_vec := Vector3(-forward.z, 0.0, forward.x)
+	var blocker_found := false
+	var best_lateral := 0.0
+	var best_dist := AVOID_RANGE
+	for other in get_tree().get_nodes_in_group("zombies"):
+		if other == self or not is_instance_valid(other) or bool(other.get("dying")):
+			continue
+		var offset: Vector3 = other.global_position - global_position
+		offset.y = 0.0
+		var d := offset.length()
+		if d < 0.1 or d > best_dist:
+			continue
+		var along := offset.dot(forward)
+		if along <= 0.0 or along / d < AVOID_CONE:
+			continue
+		var other_to_player: Vector3 = player.global_position - other.global_position
+		other_to_player.y = 0.0
+		if other_to_player.length() >= my_distance:
+			continue
+		blocker_found = true
+		best_dist = d
+		best_lateral = offset.dot(side_vec)
+
+	if blocker_found:
+		var sign_value := -1.0 if best_lateral > 0.0 else 1.0
+		if absf(best_lateral) < 0.2:
+			sign_value = 1.0 if (get_instance_id() % 2) == 0 else -1.0
+		avoid_side = sign_value
+	avoid_blend = move_toward(avoid_blend, 1.0 if blocker_found else 0.0, delta * 4.0)
+	if avoid_blend <= 0.01 or avoid_side == 0.0:
+		return
+
+	var direction := side_vec * avoid_side
+	if not side_is_clear(direction):
+		direction = -direction
+		if not side_is_clear(direction):
+			return
+	var steered := (flat + direction * flat_speed * 1.1 * avoid_blend).normalized() * flat_speed
+	velocity.x = steered.x
+	velocity.z = steered.z

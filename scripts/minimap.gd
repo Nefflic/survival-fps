@@ -204,10 +204,10 @@ func draw_big(canvas: Control) -> void:
     var top := 60.0
     var scale := minf(
         (size.x - 60.0) / (float(GridGenerator.GRID_W) * cell),
-        (size.y - top - 20.0) / (float(GridGenerator.GRID_D) * cell)
+        (size.y - top - 20.0) / (float(generator.grid_rows) * cell)
     )
     var min_x := -(float(GridGenerator.START_CELL.x) + 0.5) * cell
-    var min_z := -(float(GridGenerator.GRID_D - 1 - GridGenerator.START_CELL.y) + 0.5) * cell
+    var min_z := -(float(generator.grid_rows - 1 - GridGenerator.START_CELL.y) + 0.5) * cell
     var offset := Vector2(
         (size.x - float(GridGenerator.GRID_W) * cell * scale) * 0.5, top
     ) - Vector2(min_x, min_z) * scale

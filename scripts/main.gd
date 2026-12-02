@@ -79,6 +79,9 @@ var start_gates: Array[StaticBody3D] = []
 var points_of_interest: Array = []
 var gate_specs: Array = []
 var map_debug_nodes: Array[Node3D] = []
+var generator: RefCounted
+var map_root: Node3D
+var marker_nodes: Array[Node] = []
 var hint_label: Label
 var spawn_groups: Array = [
 	[
@@ -100,15 +103,7 @@ var spawn_groups: Array = [
 
 
 func _ready() -> void:
-	var generator := GridGenerator.new()
-	generator.generate(self, int(Engine.get_meta("map_seed", 0)))
-	layout.clear()
-	spawn_groups = generator.spawn_groups
-	points_of_interest = generator.points_of_interest
-	gate_specs = generator.gate_specs
-	reset_start_gates()
-	build_map_markers()
-	generator.save_ascii("user://last_map.txt")
+	build_map(int(Engine.get_meta("map_seed", 0)))
 	var minimap := CanvasLayer.new()
 	minimap.name = "Minimap"
 	minimap.set_script(preload("res://scripts/minimap.gd"))
@@ -129,6 +124,37 @@ func _ready() -> void:
 	add_child(game_menu)
 
 	print("Загружен тестовый городской квартал.")
+
+
+func build_map(requested_seed: int) -> void:
+	if is_instance_valid(map_root):
+		map_root.queue_free()
+	for node in marker_nodes:
+		if is_instance_valid(node):
+			node.queue_free()
+	marker_nodes.clear()
+	map_debug_nodes.clear()
+	map_root = Node3D.new()
+	map_root.name = "MapRoot"
+	add_child(map_root)
+	generator = GridGenerator.new()
+	generator.generate(map_root, requested_seed)
+	layout.clear()
+	spawn_groups = generator.spawn_groups
+	points_of_interest = generator.points_of_interest
+	gate_specs = generator.gate_specs
+	reset_start_gates()
+	build_map_markers()
+	generator.save_ascii("user://last_map.txt")
+
+
+func regenerate_map() -> void:
+	build_map(0)
+	var minimap_node := get_node_or_null("Minimap")
+	if minimap_node != null:
+		minimap_node.set("generator", generator)
+		minimap_node.set("explored", {})
+		minimap_node.set("current_cell", Vector2i(-99, -99))
 
 
 func build_layout() -> void:
@@ -376,6 +402,7 @@ func build_map_markers() -> void:
 		marker.material_override = material
 		marker.position = Vector3(poi["pos"]) + Vector3(0.0, 0.3, 0.0)
 		add_child(marker)
+		marker_nodes.append(marker)
 
 	for module in layout:
 		if String(module["role"]) != "plaza":
@@ -401,6 +428,7 @@ func build_map_markers() -> void:
 			pillar.visible = false
 			add_child(pillar)
 			map_debug_nodes.append(pillar)
+			marker_nodes.append(pillar)
 
 
 func toggle_map_debug() -> void:

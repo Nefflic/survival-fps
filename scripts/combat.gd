@@ -2,7 +2,7 @@ extends Node
 
 const EnemyScript = preload("res://scripts/enemy.gd")
 const HudUtil = preload("res://scripts/hud_util.gd")
-const TEST_DURATION: float = 45.0
+const TEST_DURATION: float = 180.0
 
 enum Phase { WAITING, ACTIVE, FINISHED }
 
@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
     message_label.add_theme_color_override("font_color", Color(1, 1, 1))
     match phase:
         Phase.WAITING:
-            timer_label.text = "Тестовый таймер: 45 секунд"
+            timer_label.text = "Таймер: %d секунд" % int(TEST_DURATION)
             if near_console():
                 message_label.text = "F — запустить таймер"
             else:
@@ -363,7 +363,7 @@ func enter_next_stage() -> void:
     player.velocity = Vector3.ZERO
 
     var root := get_tree().current_scene
-    root.call("reset_start_gates")
+    root.call("regenerate_map")
     entrance_gates.assign(root.get("start_gates"))
 
     # На следующем запуске таймера сетка будет построена заново.

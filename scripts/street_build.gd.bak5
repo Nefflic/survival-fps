@@ -1,0 +1,151 @@
+extends RefCounted
+
+const Skeleton = preload("res://scripts/street_skeleton.gd")
+const START := Vector2i(4, 0)
+const CELL: float = 12.0
+const DOOR: float = 4.0
+const WALL_H: float = 4.5
+const OPEN_KINDS := ["u", "o", "P", "N"]
+
+
+static func build_street_skeleton(g) -> bool:
+    var sk = Skeleton.new()
+    var skeleton_seed: int = int(g.rng.randi() % 2147483646) + 1
+    if not sk.generate(skeleton_seed):
+        return false
+    g.skeleton = sk
+    g.skind = sk.kind.duplicate()
+    g.links = {}
+    for key in sk.links.keys():
+        g.links[key] = sk.links[key].duplicate()
+    g.goals = sk.finals.duplicate()
+    g.route_of.clear()
+    var ids := {"L": 0, "C": 1, "R": 2}
+    for b in sk.branches:
+        var rid: int = int(ids[String(b["name"])])
+        for c in b["path"]:
+            g.route_of[c] = rid
+    g.grid_rows = Skeleton.ROW_K + 1
+    return true
+
+
+static func is_open_street(g, c: Vector2i) -> bool:
+    return OPEN_KINDS.has(String(g.skind.get(c, "")))
+
+
+static func skip_wall(g, c: Vector2i, n: Vector2i) -> bool:
+    if is_open_street(g, c) and is_open_street(g, n):
+        return true
+    return String(g.skind.get(c, "")) == "N" and String(g.skind.get(n, "")) == "C"
+
+
+static func glyph_of(g, c: Vector2i) -> String:
+    return g.skeleton.glyph(c)
+
+
+static func ascii_text(g) -> String:
+    if g.street_mode and g.skeleton != null:
+        return g.skeleton.ascii_map()
+    return g.ascii_map()
+
+
+static func plaza_centers(g) -> Dictionary:
+    var sk = g.skeleton
+    var groups := {}
+    for key in sk.plaza_of.keys():
+        var id: int = int(sk.plaza_of[key])
+        if not groups.has(id):
+            groups[id] = []
+        groups[id].append(key)
+    var centers := {}
+    for id in groups:
+        var sum_x: float = 0.0
+        var sum_y: float = 0.0
+        for c in groups[id]:
+            var cc: Vector2i = c
+            sum_x += float(cc.x)
+            sum_y += float(cc.y)
+        var count: float = float(groups[id].size())
+        var mid := Vector2(sum_x / count, sum_y / count)
+        var best := Vector2i(-1, -1)
+        var best_d: float = 1000000.0
+        for c in groups[id]:
+            var cc: Vector2i = c
+            var d: float = Vector2(float(cc.x), float(cc.y)).distance_to(mid)
+            if d < best_d:
+                best_d = d
+                best = cc
+        centers[best] = true
+    return centers
+
+
+static func assign_street_rooms(g) -> void:
+    g.plaza_block.clear()
+    var centers: Dictionary = plaza_centers(g)
+    var keys: Array = g.skind.keys()
+    keys.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+    for key in keys:
+        var c: Vector2i = key
+        if c == START:
+            continue
+        var sk_kind: String = String(g.skind[c])
+        var kind_name: String = "normal"
+        match sk_kind:
+            "F":
+                kind_name = "boss"
+            "K":
+                kind_name = "dead_end"
+            "t", "T":
+                kind_name = "corridor"
+            "P":
+                if centers.has(c):
+                    kind_name = "plaza"
+        var options: Array = g.cell_options(kind_name)
+        if options.is_empty() and kind_name != "normal":
+            options = g.cell_options("normal")
+        if options.is_empty():
+            push_warning("Нет заготовок типа " + kind_name)
+            continue
+        var choice: Dictionary = g.pick_weighted(options)
+        choice["doors"] = g.derived_doors(c)
+        g.place_cell(c, choice)
+
+
+static func add_visual_box(g, at: Vector3, size: Vector3, color: Color) -> void:
+    var visual := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    visual.mesh = mesh
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    visual.material_override = material
+    visual.position = at
+    g.root.add_child(visual)
+
+
+static func build_trope_visuals(g) -> void:
+    if not g.street_mode or g.skeleton == null:
+        return
+    var h: float = CELL * 0.5
+    var k: float = DOOR * 0.5
+    var quad: float = h - k
+    for t in g.skeleton.tropes:
+        var cell: Vector2i = t["cell"]
+        var base: Vector3 = g.cell_world(cell)
+        var height: float = g.rng.randf_range(5.5, 9.0)
+        var shade: float = g.rng.randf_range(0.28, 0.4)
+        var color := Color(shade, shade, shade + 0.03)
+        var horizontal: bool = int(t["axis"]) == 0
+        for sign in [-1.0, 1.0]:
+            var off: float = float(sign) * (k + quad * 0.5)
+            if horizontal:
+                add_visual_box(g, base + Vector3(0.0, height * 0.5, off), Vector3(CELL - 0.05, height, quad - 0.05), color)
+            else:
+                add_visual_box(g, base + Vector3(off, height * 0.5, 0.0), Vector3(quad - 0.05, height, CELL - 0.05), color)
+        if bool(t["closed"]):
+            var roof: float = height - WALL_H
+            var roof_at: Vector3 = base + Vector3(0.0, WALL_H + roof * 0.5, 0.0)
+            if horizontal:
+                add_visual_box(g, roof_at, Vector3(CELL - 0.05, roof, DOOR), color)
+            else:
+                add_visual_box(g, roof_at, Vector3(DOOR, roof, CELL - 0.05), color)
