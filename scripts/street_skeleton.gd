@@ -13,6 +13,8 @@ const PLAZA_CHANCE: float = 0.7
 const MAX_PLAZAS: int = 2
 const PLAZA_CENTER_CHANCE: float = 0.8
 const PLAZA_SIDE_CHANCE: float = 0.3
+const WIDE_MIN_PER_LINE: int = 2
+const TROPE_MIN: int = 3
 const ATTEMPTS: int = 300
 const TROPE_CLOSED_CHANCE: float = 0.3
 const TROPE_EXTRA_MAX: int = 2
@@ -57,6 +59,8 @@ func generate(requested_seed: int = 0) -> bool:
         if not build_branches():
             continue
         place_plazas()
+        if not ensure_wide_cells():
+            continue
         if not place_tropes():
             continue
         place_reward()
@@ -243,8 +247,11 @@ func blocked_now() -> Dictionary:
 
 func build_branches() -> bool:
     var count: int = finals.size()
+    var turn_east: bool = rng.randf() < 0.5
+    var c_start := Vector2i(5, 1) if turn_east else Vector2i(3, 1)
+    var c_dir: int = 1 if turn_east else 3
     var specs: Array = [
-        {"name": "C", "dir": 0, "run": 2, "start": Vector2i(4, 2), "anchor": Vector2i(4, 1), "goal": south_entry, "final": Vector2i(south_entry.x, D - 1)},
+        {"name": "C", "dir": c_dir, "run": 1, "start": c_start, "anchor": Vector2i(4, 1), "goal": south_entry, "final": Vector2i(south_entry.x, D - 1)},
         {"name": "L", "dir": 3, "run": 1, "start": Vector2i(2, 0), "anchor": Vector2i(3, 0), "goal": side_left, "final": finals[0]},
         {"name": "R", "dir": 1, "run": 1, "start": Vector2i(6, 0), "anchor": Vector2i(5, 0), "goal": side_right, "final": finals[count - 1]},
     ]
@@ -253,6 +260,9 @@ func build_branches() -> bool:
         var path: Array = []
         for t in range(25):
             var blocked: Dictionary = blocked_now()
+            if String(spec["name"]) == "C":
+                blocked[Vector2i(2, 1)] = true
+                blocked[Vector2i(6, 1)] = true
             var max_run: int = MAX_RUN_WIDE if String(planned[String(spec["name"])]) == "o" else MAX_RUN_NARROW
             var candidate: Array = find_path(spec["start"], spec["goal"], blocked, String(spec["name"]), max_run, int(spec["dir"]), int(spec["run"]))
             if candidate.is_empty():
@@ -273,6 +283,7 @@ func build_branches() -> bool:
             kind[c] = bkind
             cell_branch[c] = id
             path_index[c] = i
+        kind[path[0]] = "o"
     return true
 
 
@@ -354,6 +365,8 @@ func apply_plaza(b: Dictionary, x0: int, y0: int, w: int, h: int) -> bool:
             var c := Vector2i(x, y)
             if guard.has(c):
                 return false
+            if int(path_index.get(c, -1)) == 0:
+                return false
             if kind.has(c) and int(cell_branch.get(c, -1)) != bid:
                 return false
             area.append(c)
@@ -376,6 +389,26 @@ func apply_plaza(b: Dictionary, x0: int, y0: int, w: int, h: int) -> bool:
         else:
             kind[rc] = entry[1]
     return false
+
+
+func ensure_wide_cells() -> bool:
+    for b in branches:
+        var path: Array = b["path"]
+        var have: int = 0
+        for c in path:
+            if String(kind.get(c, "")) == "o":
+                have += 1
+        while have < WIDE_MIN_PER_LINE:
+            var options: Array = []
+            for i in range(1, path.size() - 1):
+                if String(kind.get(path[i], "")) == "u":
+                    options.append(i)
+            if options.is_empty():
+                return false
+            var pick: int = options[rng.randi_range(0, options.size() - 1)]
+            kind[path[pick]] = "o"
+            have += 1
+    return true
 
 
 func place_reward() -> void:
@@ -514,6 +547,22 @@ func validate() -> Array:
         issues.append("нет обязательной тропы")
     if reward.x < 0 or not has_link(reward, "S"):
         issues.append("К без входа")
+    for b in branches:
+        var wide_cells: int = 0
+        for c in b["path"]:
+            if String(kind.get(c, "")) == "o":
+                wide_cells += 1
+        if wide_cells < WIDE_MIN_PER_LINE:
+            issues.append("на линии меньше двух 0")
+        var first_cell: Vector2i = b["path"][0]
+        if String(kind.get(first_cell, "")) != "o":
+            issues.append("после Н не 0")
+    if branches.size() == 3:
+        var center_first: Vector2i = branches[0]["path"][0]
+        if center_first.y != 1 or center_first.x == 4:
+            issues.append("центр идёт вверх от Н")
+    if tropes.size() < TROPE_MIN:
+        issues.append("троп меньше трёх")
     return issues
 
 
@@ -599,13 +648,13 @@ func place_tropes() -> bool:
                 return false
             trope_fallbacks += 1
         add_trope(pick_trope(pool))
-    var extra: int = rng.randi_range(0, TROPE_EXTRA_MAX)
+    var extra: int = rng.randi_range(maxi(TROPE_MIN - 2, 0), TROPE_EXTRA_MAX)
     for i in range(extra):
         var more: Array = trope_candidates().filter(func(c): return int(c["wide"]) >= 1 and trope_ok(c))
         if more.is_empty():
             break
         add_trope(pick_trope(more))
-    return true
+    return tropes.size() >= TROPE_MIN
 
 
 func glyph(c: Vector2i) -> String:

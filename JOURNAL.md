@@ -287,3 +287,11 @@ A	tools/check_skeleton.gd.bak2
 A	tools/check_skeleton.gd.uid
 ```
  33 files changed, 14638 insertions(+), 26 deletions(-)
+
+## 2026-12-02 18:52 — Сохранение 2026-12-02 18:52
+Изменено:
+```
+M	scripts/street_skeleton.gd
+A	scripts/street_skeleton.gd.bak9
+```
+ 2 files changed, 709 insertions(+), 3 deletions(-)
