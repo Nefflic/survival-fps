@@ -501,3 +501,17 @@ M	world/generator/street_build.gd
 M	entities/zombie/enemy.gd
 ```
  1 file changed, 58 insertions(+)
+
+## 2026-12-03 17:20 — Сохранение 2026-12-03 17:20
+Изменено:
+```
+A	tools/build_pm_model.py
+M	weapons/core/weapon_controller.gd
+M	weapons/core/weapons.gd
+M	weapons/pm/parts/barrel.tscn
+M	weapons/pm/parts/grip.tscn
+M	weapons/pm/parts/magazine.tscn
+M	weapons/pm/parts/slide.tscn
+M	weapons/pm/pm_model.tscn
+```
+ 8 files changed, 578 insertions(+), 160 deletions(-)

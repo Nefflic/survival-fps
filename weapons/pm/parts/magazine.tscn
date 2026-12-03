@@ -1,25 +1,26 @@
 [gd_scene format=3]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_17eem"]
+[sub_resource type="BoxMesh" id="BoxMesh_1"]
+size = Vector3(0.028, 0.108, 0.046)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
 albedo_color = Color(0.12, 0.12, 0.13, 1)
 
-[sub_resource type="BoxMesh" id="BoxMesh_e5rau"]
-size = Vector3(0.036, 0.15, 0.05)
+[sub_resource type="BoxMesh" id="BoxMesh_3"]
+size = Vector3(0.034, 0.012, 0.052)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gdm68"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4"]
 albedo_color = Color(0.2, 0.2, 0.22, 1)
 
-[sub_resource type="BoxMesh" id="BoxMesh_odcsg"]
-size = Vector3(0.04, 0.012, 0.056)
 
-[node name="Magazine" type="Node3D" unique_id=1716666166]
+[node name="Magazine" type="Node3D"]
 
-[node name="Body" type="MeshInstance3D" parent="." unique_id=2100480695]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.01, 0)
-material_override = SubResource("StandardMaterial3D_17eem")
-mesh = SubResource("BoxMesh_e5rau")
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+material_override = SubResource("StandardMaterial3D_2")
+mesh = SubResource("BoxMesh_1")
 
-[node name="FloorPlate" type="MeshInstance3D" parent="." unique_id=328642166]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.091, 0)
-material_override = SubResource("StandardMaterial3D_gdm68")
-mesh = SubResource("BoxMesh_odcsg")
+[node name="FloorPlate" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.054, 0)
+material_override = SubResource("StandardMaterial3D_4")
+mesh = SubResource("BoxMesh_3")

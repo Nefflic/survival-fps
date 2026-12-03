@@ -138,8 +138,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			select_weapon("shotgun")
 		if event.physical_keycode == KEY_R:
 			if (ammo < magazine or is_jammed()) and reload_remaining <= 0.0 and not bool(player.get("sprinting")):
-				reload_total = reload_duration * reload_time_scale()
-				reload_remaining = reload_total
+				begin_reload()
 				reload_audio.play()
 
 
@@ -153,7 +152,7 @@ func _physics_process(delta: float) -> void:
 	if reload_remaining > 0.0 and bool(player.get("sprinting")):
 		reload_remaining = 0.0
 		reload_audio.stop()
-		feedback_label.text = "Перезарядка прервана бегом"
+		feedback_label.text = "Оружие разряжено — продолжи (R)" if bool(unloaded_store.get(weapon_id, false)) else "Перезарядка прервана бегом"
 		feedback_remaining = 1.0
 	if reload_remaining > 0.0:
 		reload_remaining = maxf(0.0, reload_remaining - delta)
@@ -161,7 +160,10 @@ func _physics_process(delta: float) -> void:
 			ammo = magazine
 			clear_jam_after_reload()
 			ready_audio.play()
+			unloaded_store[weapon_id] = false
+			reload_start_p = 0.0
 
+	update_reload_flags()
 	aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
 		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if bool(player.get("sprinting")) or weapon_unsteady():
@@ -194,7 +196,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				empty_audio.play()
 				cooldown = shot_interval
-				feedback_label.text = "Пусто — нажми R"
+				feedback_label.text = "Магазин вынут — нажми R" if bool(unloaded_store.get(weapon_id, false)) else "Пусто — нажми R"
 				feedback_remaining = 1.0
 	shot_requested = false
 
@@ -518,10 +520,9 @@ func eject_casing() -> void:
 
 
 func reload_progress() -> float:
-	var total: float = reload_total if reload_total > 0.0 else reload_duration
-	if reload_remaining <= 0.0 or total <= 0.0:
+	if reload_remaining <= 0.0:
 		return 1.0
-	return clampf(1.0 - reload_remaining / total, 0.0, 1.0)
+	return reload_start_p + (1.0 - reload_start_p) * reload_raw()
 
 
 func update_reload_pose(delta: float) -> void:
@@ -536,7 +537,7 @@ func update_reload_pose(delta: float) -> void:
 
 	var amount: float = 0.0
 	if reloading:
-		amount = smoothstep(0.0, 0.2, p) * (1.0 - smoothstep(0.75, 0.92, p))
+		amount = smoothstep(0.0, 0.2, reload_raw()) * (1.0 - smoothstep(0.75, 0.92, p))
 	var wobble: float = amount * (1.0 - smoothstep(0.72, 0.8, p))
 	unsteady_blend = move_toward(unsteady_blend, 1.0 if weapon_unsteady() else 0.0, delta * 8.0)
 	if not reloading and unsteady_blend > 0.0:
@@ -585,6 +586,8 @@ func update_reload_pose(delta: float) -> void:
 		elif p >= 0.55 and p < 0.80:
 			distance = 0.30 * (1.0 - smoothstep(0.55, 0.80, p))
 
+	if not reloading and bool(unloaded_store.get("pistol", false)):
+		shown = false
 	mag_node.visible = shown
 	mag_node.transform = Transform3D(
 		mag_rest.basis,
@@ -667,10 +670,16 @@ func update_motion(delta: float) -> void:
 		-0.09 + sin(phase * 2.0) * 0.012 * slider,
 		0.03
 	) * sprint_blend
+	pos += Vector3(weapon_stats.get("sprint_offset", Vector3.ZERO)) * sprint_blend
+	var sp_pitch: float = float(weapon_stats.get("sprint_pitch", -45.0))
+	var sp_yaw_base: float = float(weapon_stats.get("sprint_yaw", 0.0))
+	var sp_pitch_swing: float = float(weapon_stats.get("sprint_pitch_swing", 0.0))
+	var sp_yaw: float = float(weapon_stats.get("sprint_yaw_swing", 9.0))
+	var sp_roll: float = float(weapon_stats.get("sprint_roll_swing", 7.0))
 	rot += Vector3(
-		deg_to_rad(-45.0),
-		sin(phase) * deg_to_rad(9.0) * slider,
-		sin(phase) * deg_to_rad(7.0) * slider
+		deg_to_rad(sp_pitch) + sin(phase) * deg_to_rad(sp_pitch_swing) * slider,
+		deg_to_rad(sp_yaw_base) + sin(phase) * deg_to_rad(sp_yaw) * slider,
+		sin(phase) * deg_to_rad(sp_roll) * slider
 	) * sprint_blend
 
 	motion_offset = pos
@@ -1425,6 +1434,9 @@ func gun_section(parent: Node3D, points: Array, length: float, material: Materia
 var chamber_points: Array = [CHAMBER_LOCAL[0], CHAMBER_LOCAL[1]]
 var spent_ejected: Array = [false, false]
 var reload_total: float = 1.5
+var reload_start_p: float = 0.0
+var session_fired: int = 0
+var unloaded_store: Dictionary = {}
 
 
 func build_shotgun_model() -> void:
@@ -1519,10 +1531,10 @@ func update_shotgun_pose(_delta: float) -> void:
 	var p: float = reload_progress() if reloading else 0.0
 	var open_amount: float = 0.0
 	if reloading:
-		open_amount = smoothstep(0.0, 0.14, p) * (1.0 - smoothstep(0.90, 1.0, p))
+		open_amount = smoothstep(0.0, 0.14, reload_raw()) * (1.0 - smoothstep(0.90, 1.0, p))
 	barrels_node.rotation.x = -deg_to_rad(SHOTGUN_OPEN_DEGREES) * open_amount
 
-	var fired: int = clampi(magazine - ammo, 0, 2)
+	var fired: int = session_fired if reloading else clampi(magazine - ammo, 0, 2)
 	for i in range(2):
 		var chamber: Vector3 = chamber_points[i]
 		var was_fired: bool = i < fired
@@ -1541,7 +1553,8 @@ func update_shotgun_pose(_delta: float) -> void:
 
 		var fresh: Node3D = fresh_shells[i]
 		if was_fired:
-			var begin: float = 0.46 + 0.16 * float(i)
+			var order: int = fired - 1 - i
+			var begin: float = 0.46 + 0.16 * float(order)
 			var k: float = smoothstep(begin, begin + 0.17, p)
 			var shown: bool = reloading and p >= begin - 0.04 and p < 0.96
 			fresh.visible = shown
@@ -1557,6 +1570,7 @@ func update_shotgun_pose(_delta: float) -> void:
 					fresh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 				if k >= 1.0 and not bool(shell_clicked[i]):
 					shell_clicked[i] = true
+					ammo = mini(magazine, ammo + 1)
 					reload_audio.play()
 		else:
 			fresh.visible = reloading and open_amount > 0.05
@@ -1564,7 +1578,8 @@ func update_shotgun_pose(_delta: float) -> void:
 			fresh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	if not reloading:
 		shell_clicked = [false, false]
-		spent_ejected = [false, false]
+		if not bool(unloaded_store.get("shotgun", false)):
+			spent_ejected = [false, false]
 
 
 func dump_shotgun_parts() -> void:
@@ -1579,6 +1594,231 @@ func dump_shotgun_parts() -> void:
 		print("[parts] %s | %s | vis=%s | z %.4f..%.4f | y %.4f..%.4f" % [
 			str(barrels_node.get_path_to(inst)), inst.get_class(), str(inst.visible),
 			box.position.z, box.end.z, box.position.y, box.end.y])
+
+
+func fillet_polygon(points: PackedVector2Array, radii: Array, steps: int = 6) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var count: int = points.size()
+	for i in range(count):
+		var v: Vector2 = points[i]
+		var r: float = float(radii[i])
+		if r <= 0.0:
+			out.append(v)
+			continue
+		var prev_v: Vector2 = points[(i + count - 1) % count]
+		var next_v: Vector2 = points[(i + 1) % count]
+		var a: Vector2 = (prev_v - v).normalized()
+		var b: Vector2 = (next_v - v).normalized()
+		var theta: float = acos(clampf(a.dot(b), -1.0, 1.0))
+		var limit: float = minf(prev_v.distance_to(v), next_v.distance_to(v)) * 0.49
+		var tangent: float = minf(r / tan(theta * 0.5), limit)
+		var radius: float = tangent * tan(theta * 0.5)
+		var center: Vector2 = v + (a + b).normalized() * (radius / sin(theta * 0.5))
+		var start: Vector2 = v + a * tangent
+		var finish: Vector2 = v + b * tangent
+		var a1: float = (start - center).angle()
+		var delta: float = wrapf((finish - center).angle() - a1, -PI, PI)
+		for k in range(steps + 1):
+			var ang: float = a1 + delta * float(k) / float(steps)
+			out.append(center + Vector2(cos(ang), sin(ang)) * radius)
+	return out
+
+
+func trapezoid_profile(bottom_hw: float, top_hw: float, y0: float, y1: float, r_top: float, r_bottom: float) -> PackedVector2Array:
+	var pts := PackedVector2Array([
+		Vector2(-bottom_hw, y0), Vector2(bottom_hw, y0),
+		Vector2(top_hw, y1), Vector2(-top_hw, y1),
+	])
+	return fillet_polygon(pts, [r_bottom, r_bottom, r_top, r_top], 6)
+
+
+func rounded_rect_profile(width: float, height: float, radius: float) -> PackedVector2Array:
+	var hw: float = width * 0.5
+	var hh: float = height * 0.5
+	var pts := PackedVector2Array([
+		Vector2(-hw, -hh), Vector2(hw, -hh), Vector2(hw, hh), Vector2(-hw, hh),
+	])
+	return fillet_polygon(pts, [radius, radius, radius, radius], 5)
+
+
+func profile_half_width(profile: PackedVector2Array, y: float) -> float:
+	var best: float = 0.0
+	var n: int = profile.size()
+	for i in range(n):
+		var p: Vector2 = profile[i]
+		var q: Vector2 = profile[(i + 1) % n]
+		if (p.y - y) * (q.y - y) <= 0.0 and absf(q.y - p.y) > 0.00001:
+			var t: float = (y - p.y) / (q.y - p.y)
+			best = maxf(best, lerpf(p.x, q.x, t))
+	return best
+
+
+func prism_rings(profile: PackedVector2Array, z0: float, z1: float, origin: Vector3) -> Array:
+	var rings: Array = []
+	for z in [z0, z1]:
+		var ring := PackedVector3Array()
+		for p in profile:
+			ring.append(Vector3(p.x - origin.x, p.y - origin.y, float(z) - origin.z))
+		rings.append(ring)
+	return rings
+
+
+func loft_mesh(rings: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var m: int = (rings[0] as PackedVector3Array).size()
+	for s in range(rings.size() - 1):
+		var r0: PackedVector3Array = rings[s]
+		var r1: PackedVector3Array = rings[s + 1]
+		for i in range(m):
+			var j: int = (i + 1) % m
+			st.add_vertex(r0[i])
+			st.add_vertex(r1[i])
+			st.add_vertex(r1[j])
+			st.add_vertex(r0[i])
+			st.add_vertex(r1[j])
+			st.add_vertex(r0[j])
+	st.set_smooth_group(-1)
+	for end_index in [0, rings.size() - 1]:
+		var ring: PackedVector3Array = rings[end_index]
+		var center := Vector3.ZERO
+		for p in ring:
+			center += p
+		center /= float(m)
+		for i in range(m):
+			var j2: int = (i + 1) % m
+			st.add_vertex(center)
+			st.add_vertex(ring[i])
+			st.add_vertex(ring[j2])
+	st.generate_normals()
+	return st.commit()
+
+
+func make_two_sided(node: MeshInstance3D) -> void:
+	var material := node.material_override as StandardMaterial3D
+	if material == null:
+		return
+	var copy := material.duplicate() as StandardMaterial3D
+	copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+	node.material_override = copy
+
+
+func hermite_slope(points: Array, i: int) -> float:
+	var n: int = points.size()
+	var a: Vector2 = points[maxi(i - 1, 0)]
+	var b: Vector2 = points[mini(i + 1, n - 1)]
+	return (b.y - a.y) / (b.x - a.x)
+
+
+func hermite_value(points: Array, x: float) -> float:
+	var n: int = points.size()
+	var i: int = 0
+	while i < n - 2 and x > (points[i + 1] as Vector2).x:
+		i += 1
+	var p0: Vector2 = points[i]
+	var p1: Vector2 = points[i + 1]
+	var h: float = p1.x - p0.x
+	var t: float = clampf((x - p0.x) / h, 0.0, 1.0)
+	var t2: float = t * t
+	var t3: float = t2 * t
+	var m0: float = hermite_slope(points, i)
+	var m1: float = hermite_slope(points, i + 1)
+	return (2.0 * t3 - 3.0 * t2 + 1.0) * p0.y + (t3 - 2.0 * t2 + t) * h * m0 \
+		+ (-2.0 * t3 + 3.0 * t2) * p1.y + (t3 - t2) * h * m1
+
+
+func build_stock_mesh() -> ArrayMesh:
+	var top: Array = [Vector2(0.115, 0.062), Vector2(0.19, 0.050), Vector2(0.27, 0.030), Vector2(0.35, 0.013)]
+	var bottom: Array = [Vector2(0.115, 0.020), Vector2(0.16, -0.008), Vector2(0.22, -0.040), Vector2(0.27, -0.062), Vector2(0.35, -0.092)]
+	var widths: Array = [Vector2(0.115, 0.034), Vector2(0.18, 0.030), Vector2(0.27, 0.034), Vector2(0.35, 0.038)]
+	var rings: Array = []
+	var stations: int = 26
+	for s in range(stations + 1):
+		var z: float = lerpf(0.115, 0.35, float(s) / float(stations))
+		var y_top: float = hermite_value(top, z)
+		var y_bot: float = hermite_value(bottom, z)
+		var w: float = hermite_value(widths, z)
+		var h: float = y_top - y_bot
+		var mid: float = (y_top + y_bot) * 0.5
+		var section := rounded_rect_profile(w, h, minf(w, h) * 0.45)
+		var ring := PackedVector3Array()
+		for p in section:
+			ring.append(Vector3(p.x, p.y + mid, z))
+		rings.append(ring)
+	return loft_mesh(rings)
+
+
+func refine_shotgun_shapes(model: Node3D) -> void:
+	var body := model.get_node_or_null("Receiver/Body") as MeshInstance3D
+	if body != null:
+		var profile := trapezoid_profile(0.031, 0.022, 0.006, 0.052, 0.010, 0.004)
+		body.mesh = loft_mesh(prism_rings(profile, 0.03, 0.12, body.position))
+		make_two_sided(body)
+		for part_name in ["SidePlates", "TopStrap"]:
+			var hidden := model.get_node_or_null("Receiver/" + String(part_name)) as Node3D
+			if hidden != null:
+				hidden.visible = false
+		var receiver := model.get_node_or_null("Receiver")
+		if receiver != null:
+			for child in receiver.get_children():
+				var screw := child as MeshInstance3D
+				if screw != null and screw.mesh is CylinderMesh:
+					var cyl := screw.mesh as CylinderMesh
+					if absf(cyl.height - 0.002) < 0.0003 and absf(cyl.top_radius - 0.0045) < 0.0005:
+						screw.position.x = signf(screw.position.x) * (profile_half_width(profile, screw.position.y) + 0.0007)
+
+	var action := model.get_node_or_null("Receiver/ActionBar") as MeshInstance3D
+	if action != null and action.mesh is BoxMesh:
+		var box: Vector3 = (action.mesh as BoxMesh).size
+		var section := rounded_rect_profile(box.x, box.y, 0.008)
+		action.mesh = loft_mesh(prism_rings(section, -box.z * 0.5, box.z * 0.5, Vector3.ZERO))
+		make_two_sided(action)
+
+	var wood := model.get_node_or_null("Stock/StockWood") as MeshInstance3D
+	if wood != null:
+		wood.mesh = build_stock_mesh()
+		make_two_sided(wood)
+
+	var pad := model.get_node_or_null("Stock/ButtPad") as MeshInstance3D
+	if pad != null and pad.mesh is BoxMesh:
+		var pb: Vector3 = (pad.mesh as BoxMesh).size
+		var pad_section := rounded_rect_profile(pb.x, pb.y, 0.014)
+		pad.mesh = loft_mesh(prism_rings(pad_section, -pb.z * 0.5, pb.z * 0.5, Vector3.ZERO))
+		make_two_sided(pad)
+
+
+func reload_raw() -> float:
+	var total: float = reload_total if reload_total > 0.0 else reload_duration
+	if reload_remaining <= 0.0 or total <= 0.0:
+		return 1.0
+	return clampf(1.0 - reload_remaining / total, 0.0, 1.0)
+
+
+func begin_reload() -> void:
+	reload_start_p = 0.0
+	var scale_factor: float = reload_time_scale()
+	session_fired = clampi(magazine - ammo, 0, 2)
+	if bool(unloaded_store.get(weapon_id, false)):
+		reload_start_p = float(weapon_stats.get("resume_point", 0.4))
+		scale_factor *= 1.0 - reload_start_p
+		if weapon_id == "shotgun":
+			spent_ejected = [true, true]
+	reload_total = reload_duration * scale_factor
+	reload_remaining = reload_total
+
+
+func update_reload_flags() -> void:
+	if reload_remaining <= 0.0 or bool(unloaded_store.get(weapon_id, false)):
+		return
+	var point: float = float(weapon_stats.get("unload_point", -1.0))
+	if point < 0.0 or reload_progress() < point:
+		return
+	if weapon_id == "shotgun" and session_fired <= 0:
+		return
+	unloaded_store[weapon_id] = true
+	if weapon_id == "pistol":
+		ammo = 0
 
 
 func reload_time_scale() -> float:
@@ -1659,7 +1899,7 @@ func rebuild_breech_block(barrels: Node3D) -> void:
 	csg.name = "BreechBlockCSG"
 	csg.use_collision = false
 	var profile := CSGPolygon3D.new()
-	profile.polygon = rounded_profile(size.x, size.y, 0.007)
+	profile.polygon = trapezoid_profile(size.x * 0.5 + 0.003, size.x * 0.5 - 0.004, -size.y * 0.5, size.y * 0.5, 0.009, 0.003)
 	profile.mode = CSGPolygon3D.MODE_DEPTH
 	profile.depth = size.z
 	profile.position = Vector3(0.0, cy, face)
@@ -1672,7 +1912,7 @@ func rebuild_breech_block(barrels: Node3D) -> void:
 		hole.height = hole_depth + 0.004
 		hole.sides = 20
 		hole.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		hole.position = Vector3(sx, cy, face - hole_depth * 0.5 + 0.002)
+		hole.position = Vector3(sx, cy - 0.002, face - hole_depth * 0.5 + 0.002)
 		hole.material = dark
 		csg.add_child(hole)
 	barrels.add_child(csg)
@@ -1680,7 +1920,7 @@ func rebuild_breech_block(barrels: Node3D) -> void:
 	block.free()
 
 	var seat_z: float = face - 0.0015
-	chamber_points = [Vector3(-hx, cy, seat_z), Vector3(hx, cy, seat_z)]
+	chamber_points = [Vector3(-hx, cy - 0.002, seat_z), Vector3(hx, cy - 0.002, seat_z)]
 
 
 func eject_shotgun_shell(index: int, spent: Node3D) -> void:
@@ -1776,6 +2016,7 @@ func load_shotgun_scene() -> bool:
 			var part := shell.get_node_or_null(part_name) as Node3D
 			if part != null:
 				part.position.y += shell_zfix
+	refine_shotgun_shapes(model)
 	rebuild_breech_block(barrels)
 	dump_shotgun_parts()
 	fresh_shells = [fresh_a, fresh_b]

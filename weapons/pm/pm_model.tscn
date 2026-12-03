@@ -5,14 +5,14 @@
 [ext_resource type="PackedScene" path="res://weapons/pm/parts/grip.tscn" id="3_s1g5c"]
 [ext_resource type="PackedScene" path="res://weapons/pm/parts/magazine.tscn" id="4_u2bkh"]
 
-[node name="PistolModel" type="Node3D" unique_id=2065645769]
+[node name="PistolModel" type="Node3D"]
 
-[node name="Slide" type="Node3D" parent="." unique_id=1335344181 instance=ExtResource("1_ua78b")]
+[node name="Slide" parent="." instance=ExtResource("1_ua78b")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.021384, 0)
 
-[node name="Barrel" type="Node3D" parent="." unique_id=524847385 instance=ExtResource("2_eiqa7")]
+[node name="Barrel" parent="." instance=ExtResource("2_eiqa7")]
 
-[node name="Grip" type="Node3D" parent="." unique_id=290606874 instance=ExtResource("3_s1g5c")]
+[node name="Grip" parent="." instance=ExtResource("3_s1g5c")]
 
-[node name="Magazine" type="Node3D" parent="." unique_id=1716666166 instance=ExtResource("4_u2bkh")]
-transform = Transform3D(1, 0, 0, 0, 0.9781476, 0.2079117, 0, -0.2079117, 0.9781476, 0, -0.075, 0.1)
+[node name="Magazine" parent="." instance=ExtResource("4_u2bkh")]
+transform = Transform3D(1, 0, 0, 0, 0.9781476, 0.2079117, 0, -0.2079117, 0.9781476, 0, -0.065, 0.068)

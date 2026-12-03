@@ -2,6 +2,8 @@ extends RefCounted
 
 const DATA := {
 	"pistol": {
+		"unload_point": 0.45,
+		"resume_point": 0.45,
 		"hip_position": Vector3(0.28, -0.25, -0.55),
 		"aim_position": Vector3(0.0, -0.0593, -0.5),
 		"wall_reach": 0.9,
@@ -26,6 +28,14 @@ const DATA := {
 		"model_length": 1.0,
 	},
 	"shotgun": {
+		"sprint_offset": Vector3(-0.04, 0.02, 0.28),
+		"unload_point": 0.17,
+		"resume_point": 0.40,
+		"sprint_pitch": 0.0,
+		"sprint_yaw": 75.0,
+		"sprint_pitch_swing": 4.0,
+		"sprint_yaw_swing": 10.0,
+		"sprint_roll_swing": 4.0,
 		"hip_position": Vector3(0.30, -0.30, -0.85),
 		"aim_position": Vector3(0.0, -0.083, -0.50),
 		"reload_position": Vector3(0.10, -0.26, -0.72),
