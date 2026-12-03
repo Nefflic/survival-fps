@@ -1,7 +1,7 @@
 extends SceneTree
 
 const CELL: float = 12.0
-const OUT_DIR := "res://scenes/cells/"
+const OUT_DIR := "res://world/prefabs/cells/"
 const PROTOS := [
     {"name": "shop", "kind": "start", "weight": 1.0},
     {"name": "room_empty", "kind": "normal", "weight": 1.0},
@@ -34,7 +34,7 @@ func build_cell(proto: Dictionary) -> Node3D:
     var cell_name := String(proto["name"])
     var kind := String(proto["kind"])
     root.name = cell_name.to_pascal_case()
-    root.set_script(load("res://scripts/room_tile.gd"))
+    root.set_script(load("res://world/generator/room_tile.gd"))
     root.set("kind", kind)
     root.set("weight", float(proto["weight"]))
 

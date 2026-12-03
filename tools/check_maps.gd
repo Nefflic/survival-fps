@@ -1,7 +1,7 @@
 extends SceneTree
 
-const Generator = preload("res://scripts/grid_generator.gd")
-const Rules = preload("res://scripts/street_rules.gd")
+const Generator = preload("res://world/generator/grid_generator.gd")
+const Rules = preload("res://world/generator/street_rules.gd")
 const RUNS: int = 100
 const FIRST_SEED: int = 1000
 

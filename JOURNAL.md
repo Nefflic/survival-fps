@@ -331,3 +331,143 @@ A	tools/export_shotgun_model.gd
 A	tools/export_shotgun_model.gd.uid
 ```
  30 files changed, 24208 insertions(+), 27 deletions(-)
+
+## 2026-12-03 11:30 — Сохранение 2026-12-03 11:30
+Изменено:
+```
+M	.gitignore
+M	docs/map-generator.md
+A	docs/project-structure.md
+R098	scripts/player.gd	entities/player/player.gd
+R100	scripts/player.gd.uid	entities/player/player.gd.uid
+R099	scripts/enemy.gd	entities/zombie/enemy.gd
+R100	scripts/enemy.gd.uid	entities/zombie/enemy.gd.uid
+R100	scenes/models/enemy_model.tscn	entities/zombie/enemy_model.tscn
+R098	scripts/combat.gd	game/combat/combat.gd
+R100	scripts/combat.gd.uid	game/combat/combat.gd.uid
+R099	scripts/leveling.gd	game/combat/leveling.gd
+R100	scripts/leveling.gd.uid	game/combat/leveling.gd.uid
+R096	scripts/main.gd	game/main/main.gd
+R100	scripts/main.gd.uid	game/main/main.gd.uid
+R058	scenes/main.tscn	game/main/main.tscn
+R100	scripts/hud_util.gd	game/ui/hud_util.gd
+R100	scripts/hud_util.gd.uid	game/ui/hud_util.gd.uid
+R100	scripts/menu.gd	game/ui/menu.gd
+R100	scripts/menu.gd.uid	game/ui/menu.gd.uid
+R099	scripts/minimap.gd	game/ui/minimap.gd
+R100	scripts/minimap.gd.uid	game/ui/minimap.gd.uid
+M	project.godot
+D	scripts/combat.gd.bak4
+D	scripts/enemy.gd.bak10
+D	scripts/enemy.gd.bak13
+D	scripts/enemy.gd.bak14
+D	scripts/enemy.gd.bak16
+D	scripts/enemy.gd.bak4
+D	scripts/enemy.gd.bak8
+D	scripts/grid_generator.gd.bak3
+D	scripts/grid_generator.gd.bak4
+D	scripts/grid_generator.gd.bak5
+D	scripts/grid_generator.gd.bak7
+D	scripts/main.gd.bak4
+D	scripts/minimap.gd.bak3
+D	scripts/pistol.gd.bak10
+D	scripts/pistol.gd.bak11
+D	scripts/pistol.gd.bak12
+D	scripts/pistol.gd.bak13
+D	scripts/pistol.gd.bak14
+D	scripts/pistol.gd.bak15
+D	scripts/pistol.gd.bak16
+D	scripts/pistol.gd.bak17
+D	scripts/pistol.gd.bak18
+D	scripts/pistol.gd.bak19
+D	scripts/pistol.gd.bak20
+D	scripts/pistol.gd.bak21
+D	scripts/pistol.gd.bak22
+D	scripts/pistol.gd.bak4
+D	scripts/street_build.gd.bak4
+D	scripts/street_build.gd.bak5
+D	scripts/street_build.gd.bak6
+D	scripts/street_build.gd.bak7
+D	scripts/street_build.gd.bak8
+D	scripts/street_skeleton.gd.bak10
+D	scripts/street_skeleton.gd.bak2
+D	scripts/street_skeleton.gd.bak3
+D	scripts/street_skeleton.gd.bak5
+D	scripts/street_skeleton.gd.bak6
+D	scripts/street_skeleton.gd.bak7
+D	scripts/street_skeleton.gd.bak9
+D	scripts/weapons.gd.bak14
+D	scripts/weapons.gd.bak16
+D	scripts/weapons.gd.bak17
+D	scripts/weapons.gd.bak22
+M	tools/check_maps.gd
+M	tools/check_skeleton.gd
+D	tools/check_skeleton.gd.bak2
+M	tools/export_models.gd
+M	tools/make_cell_prefabs.gd
+M	tools/make_room_prefabs.gd
+M	tools/split_enemy_limbs.gd
+R099	scripts/pistol.gd	weapons/core/weapon_controller.gd
+R100	scripts/pistol.gd.uid	weapons/core/weapon_controller.gd.uid
+R100	scripts/weapons.gd	weapons/core/weapons.gd
+R100	scripts/weapons.gd.uid	weapons/core/weapons.gd.uid
+R094	scenes/models/shotgun_model.tscn	weapons/double_barrel/double_barrel_model.tscn
+A	weapons/double_barrel/sounds/.gitkeep
+A	weapons/double_barrel/textures/.gitkeep
+R099	tools/export_shotgun_model.gd	weapons/double_barrel/tools/export_model.gd
+R100	tools/export_shotgun_model.gd.uid	weapons/double_barrel/tools/export_model.gd.uid
+R100	scripts/casing.gd	weapons/pm/casing.gd
+R100	scripts/casing.gd.uid	weapons/pm/casing.gd.uid
+R100	scenes/models/pistol/barrel.tscn	weapons/pm/parts/barrel.tscn
+R088	scenes/models/pistol/casing.tscn	weapons/pm/parts/casing.tscn
+R100	scenes/models/pistol/grip.tscn	weapons/pm/parts/grip.tscn
+R100	scenes/models/pistol/magazine.tscn	weapons/pm/parts/magazine.tscn
+R100	scenes/models/pistol/slide.tscn	weapons/pm/parts/slide.tscn
+R063	scenes/models/pistol_model.tscn	weapons/pm/pm_model.tscn
+A	weapons/pm/sounds/.gitkeep
+A	weapons/pm/textures/.gitkeep
+R096	tools/export_pistol_grip.gd	weapons/pm/tools/export_pistol_grip.gd
+R100	tools/export_pistol_grip.gd.uid	weapons/pm/tools/export_pistol_grip.gd.uid
+R098	tools/export_pistol_parts.gd	weapons/pm/tools/export_pistol_parts.gd
+R100	tools/export_pistol_parts.gd.uid	weapons/pm/tools/export_pistol_parts.gd.uid
+R098	tools/export_pistol_stage2.gd	weapons/pm/tools/export_pistol_stage2.gd
+R100	tools/export_pistol_stage2.gd.uid	weapons/pm/tools/export_pistol_stage2.gd.uid
+R099	scripts/grid_generator.gd	world/generator/grid_generator.gd
+R100	scripts/grid_generator.gd.uid	world/generator/grid_generator.gd.uid
+R100	scripts/map_generator.gd	world/generator/map_generator.gd
+R100	scripts/map_generator.gd.uid	world/generator/map_generator.gd.uid
+R100	scripts/room_tile.gd	world/generator/room_tile.gd
+R100	scripts/room_tile.gd.uid	world/generator/room_tile.gd.uid
+R099	scripts/street_build.gd	world/generator/street_build.gd
+R100	scripts/street_build.gd.uid	world/generator/street_build.gd.uid
+R100	scripts/street_rules.gd	world/generator/street_rules.gd
+R100	scripts/street_rules.gd.uid	world/generator/street_rules.gd.uid
+R100	scripts/street_skeleton.gd	world/generator/street_skeleton.gd
+R100	scripts/street_skeleton.gd.uid	world/generator/street_skeleton.gd.uid
+R095	scenes/cells/boss_room.tscn	world/prefabs/cells/boss_room.tscn
+R092	scenes/cells/corridor.tscn	world/prefabs/cells/corridor.tscn
+R094	scenes/cells/dead_end_room.tscn	world/prefabs/cells/dead_end_room.tscn
+R097	scenes/cells/plaza.tscn	world/prefabs/cells/plaza.tscn
+R097	scenes/cells/room_crates.tscn	world/prefabs/cells/room_crates.tscn
+R094	scenes/cells/room_empty.tscn	world/prefabs/cells/room_empty.tscn
+R098	scenes/cells/room_pillars.tscn	world/prefabs/cells/room_pillars.tscn
+R091	scenes/cells/shop.tscn	world/prefabs/cells/shop.tscn
+R100	scenes/models/room.tscn	world/prefabs/room.tscn
+R099	scenes/rooms/corner.tscn	world/prefabs/rooms/corner.tscn
+R099	scenes/rooms/corner_left.tscn	world/prefabs/rooms/corner_left.tscn
+R098	scenes/rooms/cross.tscn	world/prefabs/rooms/cross.tscn
+R099	scenes/rooms/dead_end.tscn	world/prefabs/rooms/dead_end.tscn
+R099	scenes/rooms/jog_in_left.tscn	world/prefabs/rooms/jog_in_left.tscn
+R099	scenes/rooms/jog_in_right.tscn	world/prefabs/rooms/jog_in_right.tscn
+R099	scenes/rooms/jog_left.tscn	world/prefabs/rooms/jog_left.tscn
+R099	scenes/rooms/jog_right.tscn	world/prefabs/rooms/jog_right.tscn
+R099	scenes/rooms/plaza.tscn	world/prefabs/rooms/plaza.tscn
+R098	scenes/rooms/shop.tscn	world/prefabs/rooms/shop.tscn
+R099	scenes/rooms/side_corner.tscn	world/prefabs/rooms/side_corner.tscn
+R098	scenes/rooms/side_tee.tscn	world/prefabs/rooms/side_tee.tscn
+R099	scenes/rooms/straight.tscn	world/prefabs/rooms/straight.tscn
+R099	scenes/rooms/straight_left.tscn	world/prefabs/rooms/straight_left.tscn
+R099	scenes/rooms/straight_right.tscn	world/prefabs/rooms/straight_right.tscn
+R098	scenes/rooms/tee.tscn	world/prefabs/rooms/tee.tscn
+```
+ 134 files changed, 98 insertions(+), 36576 deletions(-)

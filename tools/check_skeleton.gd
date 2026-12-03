@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Skeleton = preload("res://scripts/street_skeleton.gd")
+const Skeleton = preload("res://world/generator/street_skeleton.gd")
 const RUNS: int = 300
 const FIRST_SEED: int = 1000
 const REPORT_PATH := "user://skeleton_report.txt"

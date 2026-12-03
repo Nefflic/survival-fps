@@ -41,7 +41,7 @@ func export_enemy() -> void:
 	if not should_write(path):
 		return
 
-	var enemy: Node = load("res://scripts/enemy.gd").new()
+	var enemy: Node = load("res://entities/zombie/enemy.gd").new()
 	enemy.call("build_body")
 	var body: Node3D = enemy.get("body_root")
 	enemy.remove_child(body)
@@ -67,7 +67,7 @@ func export_pistol() -> void:
 	if not should_write(path):
 		return
 
-	var pistol: Node = load("res://scripts/pistol.gd").new()
+	var pistol: Node = load("res://weapons/core/weapon_controller.gd").new()
 	var holder := MeshInstance3D.new()
 	pistol.set("weapon_mesh", holder)
 	pistol.call("build_pistol_model")
@@ -98,7 +98,7 @@ func export_room() -> void:
 	if not should_write(path):
 		return
 
-	var main: Node3D = load("res://scripts/main.gd").new()
+	var main: Node3D = load("res://game/main/main.gd").new()
 	var cells := {}
 	for module in main.get("layout"):
 		var bounds: Vector4i = module["bounds"]

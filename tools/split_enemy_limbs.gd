@@ -1,6 +1,6 @@
 extends SceneTree
 
-const MODEL_PATH := "res://scenes/models/enemy_model.tscn"
+const MODEL_PATH := "res://entities/zombie/enemy_model.tscn"
 
 # сустав (пусто у первого), меш, длина, ширина, глубина, сдвиг вперёд
 const ARM_CHAIN := [

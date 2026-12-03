@@ -1,0 +1,692 @@
+[gd_scene format=4 uid="uid://ham4nh1bs5cg"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hq7qd"]
+albedo_color = Color(0.52, 0.54, 0.58, 1)
+metallic = 0.35
+roughness = 0.35
+
+[sub_resource type="BoxMesh" id="BoxMesh_jis7f"]
+size = Vector3(0.058, 0.044, 0.09)
+
+[sub_resource type="BoxMesh" id="BoxMesh_lpbj2"]
+size = Vector3(0.05, 0.022, 0.075)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_s72vi"]
+albedo_color = Color(0.66, 0.68, 0.72, 1)
+metallic = 0.35
+roughness = 0.3
+
+[sub_resource type="BoxMesh" id="BoxMesh_mdm11"]
+size = Vector3(0.0605, 0.034, 0.07)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wxv51"]
+size = Vector3(0.0615, 0.003, 0.07)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_0p3er"]
+albedo_color = Color(0.85, 0.65, 0.22, 1)
+metallic = 0.4
+roughness = 0.35
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_x3wk1"]
+top_radius = 0.0055
+bottom_radius = 0.0055
+height = 0.062
+radial_segments = 14
+rings = 1
+
+[sub_resource type="BoxMesh" id="BoxMesh_tqt7m"]
+size = Vector3(0.006, 0.003, 0.034)
+
+[sub_resource type="BoxMesh" id="BoxMesh_y5ijy"]
+size = Vector3(0.008, 0.003, 0.012)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_srws5"]
+top_radius = 0.0045
+bottom_radius = 0.0045
+height = 0.002
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_yd3fj"]
+top_radius = 0.0045
+bottom_radius = 0.0045
+height = 0.002
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_v35vj"]
+top_radius = 0.0045
+bottom_radius = 0.0045
+height = 0.002
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_rra2i"]
+top_radius = 0.0045
+bottom_radius = 0.0045
+height = 0.002
+radial_segments = 12
+rings = 1
+
+[sub_resource type="BoxMesh" id="BoxMesh_n5x35"]
+size = Vector3(0.006, 0.004, 0.062)
+
+[sub_resource type="BoxMesh" id="BoxMesh_dwa2w"]
+size = Vector3(0.006, 0.026, 0.004)
+
+[sub_resource type="BoxMesh" id="BoxMesh_mp0xq"]
+size = Vector3(0.006, 0.026, 0.004)
+
+[sub_resource type="BoxMesh" id="BoxMesh_24lhl"]
+size = Vector3(0.004, 0.018, 0.006)
+
+[sub_resource type="BoxMesh" id="BoxMesh_e3vgj"]
+size = Vector3(0.004, 0.018, 0.006)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_i8bs2"]
+cull_mode = 2
+albedo_color = Color(0.42, 0.24, 0.1, 1)
+roughness = 0.5
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_ad0bw"]
+_surfaces = [{
+"aabb": AABB(-0.02, -0.088, 0.12, 0.04, 0.15200001, 0.23699999),
+"format": 34359738375,
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 96,
+"vertex_data": PackedByteArray("CtejvG8Sgz2PwvU9CtejvG8SgzuPwvU9CtejvArXo7zD9Sg+CtejPG8Sgz2PwvU9CtejPArXo7zD9Sg+CtejPG8SgzuPwvU9CtejvI/C9bzNzEw+CtejvAIrh71xPYo+CtejvFg5tL17FK4+CtejPI/C9bzNzEw+CtejPFg5tL17FK4+CtejPAIrh71xPYo+CtejvFg5tL17FK4+CtejvKabRDy0yLY+CtejvI/C9TxxPYo+CtejPFg5tL17FK4+CtejPI/C9TxxPYo+CtejPKabRDy0yLY+CtejvI/C9TxxPYo+CtejvM3MTD1cj0I+CtejvG8Sgz2PwvU9CtejPI/C9TxxPYo+CtejPG8Sgz2PwvU9CtejPM3MTD1cj0I+CtejvG8Sgz2PwvU9CtejvArXo7zD9Sg+CtejvI/C9bzNzEw+CtejPG8Sgz2PwvU9CtejPI/C9bzNzEw+CtejPArXo7zD9Sg+CtejvI/C9bzNzEw+CtejvFg5tL17FK4+CtejvI/C9TxxPYo+CtejPI/C9bzNzEw+CtejPI/C9TxxPYo+CtejPFg5tL17FK4+CtejvI/C9TxxPYo+CtejvG8Sgz2PwvU9CtejvI/C9bzNzEw+CtejPI/C9TxxPYo+CtejPI/C9bzNzEw+CtejPG8Sgz2PwvU9CtejvG8Sgz2PwvU9CtejvM3MTD1cj0I+CtejPM3MTD1cj0I+CtejvG8Sgz2PwvU9CtejPM3MTD1cj0I+CtejPG8Sgz2PwvU9CtejvM3MTD1cj0I+CtejvI/C9TxxPYo+CtejPI/C9TxxPYo+CtejvM3MTD1cj0I+CtejPI/C9TxxPYo+CtejPM3MTD1cj0I+CtejvI/C9TxxPYo+CtejvKabRDy0yLY+CtejPKabRDy0yLY+CtejvI/C9TxxPYo+CtejPKabRDy0yLY+CtejPI/C9TxxPYo+CtejvKabRDy0yLY+CtejvFg5tL17FK4+CtejPFg5tL17FK4+CtejvKabRDy0yLY+CtejPFg5tL17FK4+CtejPKabRDy0yLY+CtejvFg5tL17FK4+CtejvAIrh71xPYo+CtejPAIrh71xPYo+CtejvFg5tL17FK4+CtejPAIrh71xPYo+CtejPFg5tL17FK4+CtejvAIrh71xPYo+CtejvI/C9bzNzEw+CtejPI/C9bzNzEw+CtejvAIrh71xPYo+CtejPI/C9bzNzEw+CtejPAIrh71xPYo+CtejvI/C9bzNzEw+CtejvArXo7zD9Sg+CtejPArXo7zD9Sg+CtejvI/C9bzNzEw+CtejPArXo7zD9Sg+CtejPI/C9bzNzEw+CtejvArXo7zD9Sg+CtejvG8SgzuPwvU9CtejPG8SgzuPwvU9CtejvArXo7zD9Sg+CtejPG8SgzuPwvU9CtejPArXo7zD9Sg+CtejvG8SgzuPwvU9CtejvG8Sgz2PwvU9CtejPG8Sgz2PwvU9CtejvG8SgzuPwvU9CtejPG8Sgz2PwvU9CtejPG8SgzuPwvU9////f/9//7////9//3//v////3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/////f/9//7////9//3//v////3//f/+/AAD/f/9//78AAP9//3//vwAA/3//f/+/VJUAAMYY7r1UlQAAxhjuvVSVAADGGO69VJUAAMYY7r1UlQAAxhjuvVSVAADGGO69mZkAAHke87yZmQAAeR7zvJmZAAB5HvO8mZkAAHke87yZmQAAeR7zvJmZAAB5HvO88JUAAJMZzr3wlQAAkxnOvfCVAACTGc698JUAAJMZzr3wlQAAkxnOvfCVAACTGc69Ze3//8NqioFl7f//w2qKgWXt///DaoqBZe3//8NqioFl7f//w2qKgWXt///DaoqB/39j4Wolhbv/f2PhaiWFu/9/Y+FqJYW7/39j4Wolhbv/f2PhaiWFu/9/Y+FqJYW7/3+G1Ao4e7b/f4bUCjh7tv9/htQKOHu2/3+G1Ao4e7b/f4bUCjh7tv9/htQKOHu2/3+N42MiLbz/f43jYyItvP9/jeNjIi28/3+N42MiLbz/f43jYyItvP9/jeNjIi28/39505U5+7X/f3nTlTn7tf9/edOVOfu1/39505U5+7X/f3nTlTn7tf9/edOVOfu1/3//f/9/AID/f/9//38AgP9//3//fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA")
+}]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wdxop"]
+albedo_color = Color(0.08, 0.08, 0.08, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="BoxMesh_ugmvk"]
+size = Vector3(0.042, 0.108, 0.01)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_omcc1"]
+albedo_color = Color(0.17, 0.18, 0.22, 1)
+metallic = 0.35
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ks86b"]
+top_radius = 0.0125
+bottom_radius = 0.0125
+height = 0.6301367
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ycxec"]
+top_radius = 0.0136
+bottom_radius = 0.0136
+height = 0.014
+radial_segments = 20
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_d2ymy"]
+albedo_color = Color(0, 0, 0, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_pnlfv"]
+top_radius = 0.0108
+bottom_radius = 0.0108
+height = 0.0016
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_6p8hr"]
+top_radius = 0.0125
+bottom_radius = 0.0125
+height = 0.6294141
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_p60bd"]
+top_radius = 0.0136
+bottom_radius = 0.0136
+height = 0.014
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_o20cr"]
+top_radius = 0.0108
+bottom_radius = 0.0108
+height = 0.0016
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="BoxMesh_uby8y"]
+size = Vector3(0.054, 0.03, 0.06)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ksg6h"]
+size = Vector3(0.011, 0.0035, 0.60562503)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4pi4b"]
+albedo_color = Color(0.95, 0.95, 0.88, 1)
+roughness = 0.4
+
+[sub_resource type="BoxMesh" id="BoxMesh_78ecn"]
+size = Vector3(0.010893554, 0.006, 0.005)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lbjh6"]
+cull_mode = 2
+albedo_color = Color(0.3, 0.16, 0.07, 1)
+roughness = 0.55
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_dg42h"]
+_surfaces = [{
+"aabb": AABB(-0.023, -0.017, -0.17, 0.046, 0.029000001, 0.17),
+"format": 34359738375,
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 84,
+"vertex_data": PackedByteArray("WDm0PKabRDwAAACAWDm0vKabRDwAAACAf2q8vAAAAAAAAACAWDm0PKabRDx7FC6+f2q8vAAAAAB7FC6+WDm0vKabRDx7FC6+f2q8vAAAAAAAAACAlkOLvKabRLwAAACAbxIDvJZDi7wAAACAf2q8vAAAAAB7FC6+bxIDvJZDi7x7FC6+lkOLvKabRLx7FC6+bxIDvJZDi7wAAACAbxIDPJZDi7wAAACAlkOLPKabRLwAAACAbxIDvJZDi7x7FC6+lkOLPKabRLx7FC6+bxIDPJZDi7x7FC6+lkOLPKabRLwAAACAf2q8PAAAAAAAAACAWDm0PKabRDwAAACAlkOLPKabRLx7FC6+WDm0PKabRDx7FC6+f2q8PAAAAAB7FC6+WDm0PKabRDwAAACAf2q8vAAAAAAAAACAbxIDvJZDi7wAAACAWDm0PKabRDx7FC6+bxIDvJZDi7x7FC6+f2q8vAAAAAB7FC6+bxIDvJZDi7wAAACAlkOLPKabRLwAAACAWDm0PKabRDwAAACAbxIDvJZDi7x7FC6+WDm0PKabRDx7FC6+lkOLPKabRLx7FC6+WDm0vKabRDwAAACAf2q8vAAAAAAAAACAf2q8vAAAAAB7FC6+WDm0vKabRDwAAACAf2q8vAAAAAB7FC6+WDm0vKabRDx7FC6+f2q8vAAAAAAAAACAlkOLvKabRLwAAACAlkOLvKabRLx7FC6+f2q8vAAAAAAAAACAlkOLvKabRLx7FC6+f2q8vAAAAAB7FC6+lkOLvKabRLwAAACAbxIDvJZDi7wAAACAbxIDvJZDi7x7FC6+lkOLvKabRLwAAACAbxIDvJZDi7x7FC6+lkOLvKabRLx7FC6+bxIDvJZDi7wAAACAbxIDPJZDi7wAAACAbxIDPJZDi7x7FC6+bxIDvJZDi7wAAACAbxIDPJZDi7x7FC6+bxIDvJZDi7x7FC6+bxIDPJZDi7wAAACAlkOLPKabRLwAAACAlkOLPKabRLx7FC6+bxIDPJZDi7wAAACAlkOLPKabRLx7FC6+bxIDPJZDi7x7FC6+lkOLPKabRLwAAACAf2q8PAAAAAAAAACAf2q8PAAAAAB7FC6+lkOLPKabRLwAAACAf2q8PAAAAAB7FC6+lkOLPKabRLx7FC6+f2q8PAAAAAAAAACAWDm0PKabRDwAAACAWDm0PKabRDx7FC6+f2q8PAAAAAAAAACAWDm0PKabRDx7FC6+f2q8PAAAAAB7FC6+WDm0PKabRDwAAACAWDm0vKabRDwAAACAWDm0vKabRDx7FC6+WDm0PKabRDwAAACAWDm0vKabRDx7FC6+WDm0PKabRDx7FC6+//////9/AID//////38AgP//////fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA//////9/AID//////38AgP//////fwCA/3//f/9/AID/f/9//38AgP9//3//fwCA2AnYiS5/GrvYCdiJLn8au9gJ2Ikufxq72AnYiS5/GrvYCdiJLn8au9gJ2Ikufxq7qipVVbZtSNKqKlVVtm1I0qoqVVW2bUjSqipVVbZtSNKqKlVVtm1I0qoqVVW2bUjSSFK2LVY7EdNIUrYtVjsR00hSti1WOxHTSFK2LVY7EdNIUrYtVjsR00hSti1WOxHT/38AAAAA/7//fwAAAAD/v/9/AAAAAP+//38AAAAA/7//fwAAAAD/v/9/AAAAAP+/tq22LVY77Ky2rbYtVjvsrLatti1WO+ystq22LVY77Ky2rbYtVjvsrLatti1WO+ysVNVVVbZttq1U1VVVtm22rVTVVVW2bbatVNVVVbZttq1U1VVVtm22rVTVVVW2bbatJvbYiS5/48Qm9tiJLn/jxCb22Ikuf+PEJvbYiS5/48Qm9tiJLn/jxCb22Ikuf+PE/3///wAA/7//f///AAD/v/9///8AAP+//3///wAA/7//f///AAD/v/9///8AAP+/")
+}]
+
+[sub_resource type="BoxMesh" id="BoxMesh_5djtl"]
+size = Vector3(0.04, 0.02, 0.012)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3slqu"]
+albedo_color = Color(0.78, 0.07, 0.05, 1)
+roughness = 0.45
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_y6fv8"]
+top_radius = 0.0092
+bottom_radius = 0.0092
+height = 0.048
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dh2ca"]
+albedo_color = Color(0.54599994, 0.049, 0.035, 1)
+roughness = 0.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_wmwes"]
+top_radius = 0.0075
+bottom_radius = 0.0075
+height = 0.003
+radial_segments = 12
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6lpxv"]
+albedo_color = Color(0.93, 0.93, 0.9, 1)
+metallic = 0.3
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cm8ox"]
+top_radius = 0.0102
+bottom_radius = 0.0102
+height = 0.014
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_uhkym"]
+albedo_color = Color(0.7, 0.7, 0.68, 1)
+metallic = 0.3
+roughness = 0.3
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_jwc07"]
+top_radius = 0.0113
+bottom_radius = 0.0113
+height = 0.0022
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wwn8h"]
+albedo_color = Color(0.5, 0.5, 0.5, 1)
+metallic = 0.3
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ou7jg"]
+top_radius = 0.0035
+bottom_radius = 0.0035
+height = 0.0012
+radial_segments = 8
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6e0po"]
+albedo_color = Color(0.78, 0.07, 0.05, 1)
+roughness = 0.45
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_pugpf"]
+top_radius = 0.0092
+bottom_radius = 0.0092
+height = 0.048
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5vxq1"]
+albedo_color = Color(0.54599994, 0.049, 0.035, 1)
+roughness = 0.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ulgk8"]
+top_radius = 0.0075
+bottom_radius = 0.0075
+height = 0.003
+radial_segments = 12
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_55xb6"]
+albedo_color = Color(0.93, 0.93, 0.9, 1)
+metallic = 0.3
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_jx8lo"]
+top_radius = 0.0102
+bottom_radius = 0.0102
+height = 0.014
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6gbxj"]
+albedo_color = Color(0.7, 0.7, 0.68, 1)
+metallic = 0.3
+roughness = 0.3
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_4cwpc"]
+top_radius = 0.0113
+bottom_radius = 0.0113
+height = 0.0022
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1rw7s"]
+albedo_color = Color(0.5, 0.5, 0.5, 1)
+metallic = 0.3
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_8do4r"]
+top_radius = 0.0035
+bottom_radius = 0.0035
+height = 0.0012
+radial_segments = 8
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_g72f1"]
+albedo_color = Color(0.42, 0.05, 0.04, 1)
+roughness = 0.45
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_2bwuh"]
+top_radius = 0.0092
+bottom_radius = 0.0092
+height = 0.048
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_oo8cf"]
+albedo_color = Color(0.294, 0.035, 0.027999999, 1)
+roughness = 0.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_b8a4m"]
+top_radius = 0.0075
+bottom_radius = 0.0075
+height = 0.003
+radial_segments = 12
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_vxqrb"]
+albedo_color = Color(0.93, 0.93, 0.9, 1)
+metallic = 0.3
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_tqyy5"]
+top_radius = 0.0102
+bottom_radius = 0.0102
+height = 0.014
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tjbqm"]
+albedo_color = Color(0.7, 0.7, 0.68, 1)
+metallic = 0.3
+roughness = 0.3
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_lbms8"]
+top_radius = 0.0113
+bottom_radius = 0.0113
+height = 0.0022
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2762y"]
+albedo_color = Color(0.5, 0.5, 0.5, 1)
+metallic = 0.3
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_qotpu"]
+top_radius = 0.0035
+bottom_radius = 0.0035
+height = 0.0012
+radial_segments = 8
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hglmi"]
+albedo_color = Color(0.42, 0.05, 0.04, 1)
+roughness = 0.45
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_44a1t"]
+top_radius = 0.0092
+bottom_radius = 0.0092
+height = 0.048
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gtefx"]
+albedo_color = Color(0.294, 0.035, 0.027999999, 1)
+roughness = 0.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_edhsm"]
+top_radius = 0.0075
+bottom_radius = 0.0075
+height = 0.003
+radial_segments = 12
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_qg638"]
+albedo_color = Color(0.93, 0.93, 0.9, 1)
+metallic = 0.3
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_pdpyf"]
+top_radius = 0.0102
+bottom_radius = 0.0102
+height = 0.014
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_f5frx"]
+albedo_color = Color(0.7, 0.7, 0.68, 1)
+metallic = 0.3
+roughness = 0.3
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_m4p5p"]
+top_radius = 0.0113
+bottom_radius = 0.0113
+height = 0.0022
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ovahr"]
+albedo_color = Color(0.5, 0.5, 0.5, 1)
+metallic = 0.3
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_m3yyv"]
+top_radius = 0.0035
+bottom_radius = 0.0035
+height = 0.0012
+radial_segments = 8
+rings = 1
+
+[node name="ShotgunModel" type="Node3D" unique_id=925073812]
+
+[node name="Receiver" type="Node3D" parent="." unique_id=518353007]
+
+[node name="Body" type="MeshInstance3D" parent="Receiver" unique_id=313012288]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.028, 0.075)
+material_override = SubResource("StandardMaterial3D_hq7qd")
+mesh = SubResource("BoxMesh_jis7f")
+
+[node name="ActionBar" type="MeshInstance3D" parent="Receiver" unique_id=560142689]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.011, -0.0075)
+material_override = SubResource("StandardMaterial3D_hq7qd")
+mesh = SubResource("BoxMesh_lpbj2")
+
+[node name="SidePlates" type="MeshInstance3D" parent="Receiver" unique_id=631407678]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.027, 0.085)
+material_override = SubResource("StandardMaterial3D_s72vi")
+mesh = SubResource("BoxMesh_mdm11")
+
+[node name="TopStrap" type="MeshInstance3D" parent="Receiver" unique_id=878188229]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0505, 0.085)
+material_override = SubResource("StandardMaterial3D_hq7qd")
+mesh = SubResource("BoxMesh_wxv51")
+
+[node name="HingePin" type="MeshInstance3D" parent="Receiver" unique_id=1459495801]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.016, -0.035)
+material_override = SubResource("StandardMaterial3D_0p3er")
+mesh = SubResource("CylinderMesh_x3wk1")
+
+[node name="TopLever" type="MeshInstance3D" parent="Receiver" unique_id=1195001783]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0535, 0.105)
+material_override = SubResource("StandardMaterial3D_0p3er")
+mesh = SubResource("BoxMesh_tqt7m")
+
+[node name="Safety" type="MeshInstance3D" parent="Receiver" unique_id=1490592595]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0535, 0.128)
+material_override = SubResource("StandardMaterial3D_hq7qd")
+mesh = SubResource("BoxMesh_y5ijy")
+
+[node name="Screw" type="MeshInstance3D" parent="Receiver" unique_id=1377240877]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, -0.0312, 0.027, 0.065)
+material_override = SubResource("StandardMaterial3D_0p3er")
+mesh = SubResource("CylinderMesh_srws5")
+
+[node name="@MeshInstance3D@2" type="MeshInstance3D" parent="Receiver" unique_id=945669635]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, -0.0312, 0.027, 0.105)
+material_override = SubResource("StandardMaterial3D_0p3er")
+mesh = SubResource("CylinderMesh_yd3fj")
+
+[node name="@MeshInstance3D@3" type="MeshInstance3D" parent="Receiver" unique_id=221954939]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.0312, 0.027, 0.065)
+material_override = SubResource("StandardMaterial3D_0p3er")
+mesh = SubResource("CylinderMesh_v35vj")
+
+[node name="@MeshInstance3D@4" type="MeshInstance3D" parent="Receiver" unique_id=140372264]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.0312, 0.027, 0.105)
+material_override = SubResource("StandardMaterial3D_0p3er")
+mesh = SubResource("CylinderMesh_rra2i")
+
+[node name="GuardBottom" type="MeshInstance3D" parent="Receiver" unique_id=1593048900]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.016, 0.082)
+material_override = SubResource("StandardMaterial3D_hq7qd")
+mesh = SubResource("BoxMesh_n5x35")
+
+[node name="GuardFront" type="MeshInstance3D" parent="Receiver" unique_id=346247151]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.002, 0.051)
+material_override = SubResource("StandardMaterial3D_hq7qd")
+mesh = SubResource("BoxMesh_dwa2w")
+
+[node name="GuardRear" type="MeshInstance3D" parent="Receiver" unique_id=2119425177]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.002, 0.113)
+material_override = SubResource("StandardMaterial3D_hq7qd")
+mesh = SubResource("BoxMesh_mp0xq")
+
+[node name="Trigger1" type="MeshInstance3D" parent="Receiver" unique_id=826734816]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.001, 0.07)
+material_override = SubResource("StandardMaterial3D_0p3er")
+mesh = SubResource("BoxMesh_24lhl")
+
+[node name="Trigger2" type="MeshInstance3D" parent="Receiver" unique_id=1503374844]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.001, 0.09)
+material_override = SubResource("StandardMaterial3D_0p3er")
+mesh = SubResource("BoxMesh_e3vgj")
+
+[node name="Stock" type="Node3D" parent="." unique_id=204542144]
+
+[node name="StockWood" type="MeshInstance3D" parent="Stock" unique_id=1469527695]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.012024753, 0)
+material_override = SubResource("StandardMaterial3D_i8bs2")
+mesh = SubResource("ArrayMesh_ad0bw")
+
+[node name="ButtPad" type="MeshInstance3D" parent="Stock" unique_id=221685554]
+transform = Transform3D(1, 0, 0, 0, 0.985996, -0.16676874, 0, 0.16676874, 0.985996, 0, -0.05374025, 0.3485)
+material_override = SubResource("StandardMaterial3D_wdxop")
+mesh = SubResource("BoxMesh_ugmvk")
+
+[node name="Barrels" type="Node3D" parent="." unique_id=256350922]
+transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, 0, 0.016, -0.033463906)
+
+[node name="Tube" type="MeshInstance3D" parent="Barrels" unique_id=669461472]
+transform = Transform3D(1, 0, 0, 0, -5.2637287e-08, -1, 0, 1.204201, -4.371138e-08, -0.01316386, 0.019230206, -0.32987404)
+material_override = SubResource("StandardMaterial3D_omcc1")
+mesh = SubResource("CylinderMesh_ks86b")
+
+[node name="Choke" type="MeshInstance3D" parent="Barrels" unique_id=1894071793]
+transform = Transform3D(1, 0, 0, 0, -4.453625e-08, -1, 0, 1.018871, -4.371138e-08, -0.0126, 0.020499993, -0.69847345)
+material_override = SubResource("StandardMaterial3D_omcc1")
+mesh = SubResource("CylinderMesh_ycxec")
+
+[node name="BreechBore" type="MeshInstance3D" parent="Barrels" unique_id=1022739257]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.0126, 0.0205, 0.0662)
+material_override = SubResource("StandardMaterial3D_d2ymy")
+mesh = SubResource("CylinderMesh_pnlfv")
+
+[node name="@MeshInstance3D@5" type="MeshInstance3D" parent="Barrels" unique_id=1741480072]
+transform = Transform3D(1, 0, 0, 0, -5.2637287e-08, -1, 0, 1.204201, -4.371138e-08, 0.0126, 0.0205, -0.33048117)
+material_override = SubResource("StandardMaterial3D_omcc1")
+mesh = SubResource("CylinderMesh_6p8hr")
+
+[node name="@MeshInstance3D@6" type="MeshInstance3D" parent="Barrels" unique_id=380643919]
+transform = Transform3D(1, 0, 0, 0, -4.453625e-08, -1, 0, 1.018871, -4.371138e-08, 0.0126, 0.020499993, -0.69847345)
+material_override = SubResource("StandardMaterial3D_omcc1")
+mesh = SubResource("CylinderMesh_p60bd")
+
+[node name="@MeshInstance3D@8" type="MeshInstance3D" parent="Barrels" unique_id=833159218]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0.0126, 0.0205, 0.0662)
+material_override = SubResource("StandardMaterial3D_d2ymy")
+mesh = SubResource("CylinderMesh_o20cr")
+
+[node name="BreechBlock" type="MeshInstance3D" parent="Barrels" unique_id=1571254678]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015371363, 0.034999996)
+material_override = SubResource("StandardMaterial3D_omcc1")
+mesh = SubResource("BoxMesh_uby8y")
+
+[node name="Rib" type="MeshInstance3D" parent="Barrels" unique_id=909707784]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1.204201, 0, 0.02982413, -0.31615785)
+material_override = SubResource("StandardMaterial3D_hq7qd")
+mesh = SubResource("BoxMesh_ksg6h")
+
+[node name="Bead" type="MeshInstance3D" parent="Barrels" unique_id=558942016]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1.018871, 7.568424e-05, 0.03432626, -0.6781234)
+material_override = SubResource("StandardMaterial3D_4pi4b")
+mesh = SubResource("BoxMesh_78ecn")
+
+[node name="Forend" type="MeshInstance3D" parent="Barrels" unique_id=1630654704]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.00914292)
+material_override = SubResource("StandardMaterial3D_lbjh6")
+mesh = SubResource("ArrayMesh_dg42h")
+
+[node name="ForendCap" type="MeshInstance3D" parent="Barrels" unique_id=273192718]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0020000003, -0.1819124)
+material_override = SubResource("StandardMaterial3D_hq7qd")
+mesh = SubResource("BoxMesh_5djtl")
+
+[node name="FreshShell0" type="Node3D" parent="Barrels" unique_id=649863093]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0)
+visible = false
+
+[node name="Hull" type="MeshInstance3D" parent="Barrels/FreshShell0" unique_id=1332194967]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.038, 0)
+material_override = SubResource("StandardMaterial3D_3slqu")
+mesh = SubResource("CylinderMesh_y6fv8")
+
+[node name="Crimp" type="MeshInstance3D" parent="Barrels/FreshShell0" unique_id=682359124]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0635, 0)
+material_override = SubResource("StandardMaterial3D_dh2ca")
+mesh = SubResource("CylinderMesh_wmwes")
+
+[node name="Cap" type="MeshInstance3D" parent="Barrels/FreshShell0" unique_id=1180681975]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.007, 0)
+material_override = SubResource("StandardMaterial3D_6lpxv")
+mesh = SubResource("CylinderMesh_cm8ox")
+
+[node name="Rim" type="MeshInstance3D" parent="Barrels/FreshShell0" unique_id=732710666]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0011, 0)
+material_override = SubResource("StandardMaterial3D_uhkym")
+mesh = SubResource("CylinderMesh_jwc07")
+
+[node name="Primer" type="MeshInstance3D" parent="Barrels/FreshShell0" unique_id=413734102]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0006, 0)
+material_override = SubResource("StandardMaterial3D_wwn8h")
+mesh = SubResource("CylinderMesh_ou7jg")
+
+[node name="FreshShell1" type="Node3D" parent="Barrels" unique_id=1587968081]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0)
+visible = false
+
+[node name="Hull" type="MeshInstance3D" parent="Barrels/FreshShell1" unique_id=693267903]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.038, 0)
+material_override = SubResource("StandardMaterial3D_6e0po")
+mesh = SubResource("CylinderMesh_pugpf")
+
+[node name="Crimp" type="MeshInstance3D" parent="Barrels/FreshShell1" unique_id=1119988543]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0635, 0)
+material_override = SubResource("StandardMaterial3D_5vxq1")
+mesh = SubResource("CylinderMesh_ulgk8")
+
+[node name="Cap" type="MeshInstance3D" parent="Barrels/FreshShell1" unique_id=729712801]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.007, 0)
+material_override = SubResource("StandardMaterial3D_55xb6")
+mesh = SubResource("CylinderMesh_jx8lo")
+
+[node name="Rim" type="MeshInstance3D" parent="Barrels/FreshShell1" unique_id=864400721]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0011, 0)
+material_override = SubResource("StandardMaterial3D_6gbxj")
+mesh = SubResource("CylinderMesh_4cwpc")
+
+[node name="Primer" type="MeshInstance3D" parent="Barrels/FreshShell1" unique_id=871183808]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0006, 0)
+material_override = SubResource("StandardMaterial3D_1rw7s")
+mesh = SubResource("CylinderMesh_8do4r")
+
+[node name="SpentShell0" type="Node3D" parent="." unique_id=872359491]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0)
+visible = false
+
+[node name="Hull" type="MeshInstance3D" parent="SpentShell0" unique_id=2105416580]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.038, 0)
+material_override = SubResource("StandardMaterial3D_g72f1")
+mesh = SubResource("CylinderMesh_2bwuh")
+
+[node name="Crimp" type="MeshInstance3D" parent="SpentShell0" unique_id=2019261012]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0635, 0)
+material_override = SubResource("StandardMaterial3D_oo8cf")
+mesh = SubResource("CylinderMesh_b8a4m")
+
+[node name="Cap" type="MeshInstance3D" parent="SpentShell0" unique_id=2113088911]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.007, 0)
+material_override = SubResource("StandardMaterial3D_vxqrb")
+mesh = SubResource("CylinderMesh_tqyy5")
+
+[node name="Rim" type="MeshInstance3D" parent="SpentShell0" unique_id=1537887899]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0011, 0)
+material_override = SubResource("StandardMaterial3D_tjbqm")
+mesh = SubResource("CylinderMesh_lbms8")
+
+[node name="Primer" type="MeshInstance3D" parent="SpentShell0" unique_id=164750357]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0006, 0)
+material_override = SubResource("StandardMaterial3D_2762y")
+mesh = SubResource("CylinderMesh_qotpu")
+
+[node name="SpentShell1" type="Node3D" parent="." unique_id=72142445]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0)
+visible = false
+
+[node name="Hull" type="MeshInstance3D" parent="SpentShell1" unique_id=1755454889]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.038, 0)
+material_override = SubResource("StandardMaterial3D_hglmi")
+mesh = SubResource("CylinderMesh_44a1t")
+
+[node name="Crimp" type="MeshInstance3D" parent="SpentShell1" unique_id=124281129]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0635, 0)
+material_override = SubResource("StandardMaterial3D_gtefx")
+mesh = SubResource("CylinderMesh_edhsm")
+
+[node name="Cap" type="MeshInstance3D" parent="SpentShell1" unique_id=1507315261]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.007, 0)
+material_override = SubResource("StandardMaterial3D_qg638")
+mesh = SubResource("CylinderMesh_pdpyf")
+
+[node name="Rim" type="MeshInstance3D" parent="SpentShell1" unique_id=1961093549]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0011, 0)
+material_override = SubResource("StandardMaterial3D_f5frx")
+mesh = SubResource("CylinderMesh_m4p5p")
+
+[node name="Primer" type="MeshInstance3D" parent="SpentShell1" unique_id=364446525]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0006, 0)
+material_override = SubResource("StandardMaterial3D_ovahr")
+mesh = SubResource("CylinderMesh_m3yyv")
+
+[node name="Muzzle" type="Marker3D" parent="." unique_id=1609815635]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0365, -0.43)
