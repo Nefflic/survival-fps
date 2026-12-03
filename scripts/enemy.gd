@@ -41,6 +41,25 @@ var biting: bool = false
 var crawling: bool = false
 var body_shape: CapsuleShape3D
 var body_collision: CollisionShape3D
+const KNOCKDOWN_FORCE: float = 2.5
+const GETUP_TIME: float = 2.0
+var last_power: float = 1.0
+var last_shot_dir: Vector3 = Vector3.ZERO
+var down_time: float = 0.0
+var launch_dir: Vector3 = Vector3.ZERO
+var launch_speed: float = 0.0
+var reaction_muted: bool = false
+const LUNGE_STALL: float = 2.0
+const LUNGE_RANGE: float = 3.5
+const LUNGE_SPEED: float = 7.5
+const LUNGE_TIME: float = 0.6
+const LUNGE_COOLDOWN: float = 5.0
+var stall_time: float = 0.0
+var lunge_time: float = 0.0
+var lunge_cooldown: float = 0.0
+const RUSH_RANGE: float = 5.0
+const RUSH_FULL_RANGE: float = 3.0
+const RUSH_MAX: float = 1.6
 
 
 func _ready() -> void:
@@ -166,6 +185,7 @@ func _physics_process(delta: float) -> void:
 
 	apply_behavior(delta)
 	apply_anticolumn(delta)
+	apply_lunge(delta)
 	apply_dodge(delta)
 	apply_reaction(delta)
 	move_and_slide()
@@ -211,7 +231,10 @@ func can_see_player() -> bool:
 	return not hit.is_empty() and hit["collider"] == player
 
 
-func register_hit(at: Vector3, base_damage: float, hit_key: String = "") -> float:
+func register_hit(at: Vector3, base_damage: float, hit_key: String = "", shot_dir: Vector3 = Vector3.ZERO, power: float = 1.0) -> float:
+	reaction_muted = power < 0.0
+	last_power = maxf(power, 0.0)
+	last_shot_dir = shot_dir
 	notice_shot()
 	start_hunting()
 	if hit_key != "" and section_hp.has(hit_key) and not section_lost.has(hit_key):
@@ -239,6 +262,8 @@ func register_hit(at: Vector3, base_damage: float, hit_key: String = "") -> floa
 
 
 func show_popup(text: String, strong: bool) -> void:
+	if reaction_muted and not strong:
+		return
 	var parent := get_parent()
 	if parent == null:
 		return
@@ -358,6 +383,11 @@ func animate(delta: float) -> void:
 	else:
 		target_tilt = 0.14 * float(leg_a >= 1) - 0.14 * float(leg_b >= 1)
 
+	if down_time > 0.0:
+		var rise: float = smoothstep(0.0, 1.0, clampf(down_time / GETUP_TIME, 0.0, 1.0))
+		target_pitch = 1.5 * rise
+		target_pos = Vector3(0.0, 0.1 * rise, 0.0)
+		target_tilt = 0.0
 	body_root.rotation.x = lerpf(body_root.rotation.x, target_pitch, blend)
 	body_root.rotation.z = lerpf(body_root.rotation.z, target_tilt, blend)
 	body_root.position = body_root.position.lerp(target_pos, blend)
@@ -747,6 +777,11 @@ func apply_behavior(delta: float) -> void:
 			dash_state = 0
 			dash_cooldown = 6.0
 
+	if dash_state == 0 and sees_player and not crippled and distance <= RUSH_RANGE and distance > attack_range:
+		var rush: float = 1.0 + (RUSH_MAX - 1.0) * (1.0 - smoothstep(RUSH_FULL_RANGE, RUSH_RANGE, distance))
+		velocity.x *= rush
+		velocity.z *= rush
+
 	if dash_state == 0 and sees_player and not crawling and distance > 2.0 and distance < 12.0:
 		var flat := Vector3(velocity.x, 0.0, velocity.z)
 		var flat_speed := flat.length()
@@ -849,7 +884,7 @@ func apply_dodge(delta: float) -> void:
 
 
 func try_dodge() -> bool:
-	if dodge_cooldown > 0.0 or crawling or dodge_time > 0.0 or dash_state != 0:
+	if dodge_cooldown > 0.0 or crawling or dodge_time > 0.0 or dash_state != 0 or down_time > 0.0:
 		return false
 	if not sees_player or not is_instance_valid(player):
 		return false
@@ -913,6 +948,15 @@ func apply_reaction(delta: float) -> void:
 	for limb_key in limb_flinch.keys():
 		limb_flinch[limb_key] = move_toward(float(limb_flinch[limb_key]), 0.0, delta * 5.0)
 
+	if down_time > 0.0 and not dying:
+		down_time = maxf(0.0, down_time - delta)
+		launch_speed = move_toward(launch_speed, 0.0, delta * 14.0)
+		velocity.x = launch_dir.x * launch_speed
+		velocity.z = launch_dir.z * launch_speed
+		stagger_time = 0.0
+		knock_time = 0.0
+		return
+
 	if stagger_time > 0.0:
 		stagger_time -= delta
 		velocity.x *= 0.5
@@ -924,7 +968,7 @@ func apply_reaction(delta: float) -> void:
 
 
 func react_to_hit(kind: String, key: String) -> void:
-	if dying:
+	if dying or reaction_muted:
 		return
 
 	var away := Vector3.ZERO
@@ -951,6 +995,10 @@ func react_to_hit(kind: String, key: String) -> void:
 		if limb_id.begins_with("leg"):
 			stagger = 0.25
 
+	var power_scale: float = clampf(last_power, 0.5, 4.0)
+	strength = minf(strength * power_scale, 0.9)
+	knock *= power_scale
+	stagger = minf(stagger * power_scale, 0.8)
 	flinch = 1.0
 	flinch_strength = strength
 
@@ -960,6 +1008,10 @@ func react_to_hit(kind: String, key: String) -> void:
 		knock_time = 0.12
 		knock_dir = away
 		knock_speed = knock
+
+	var zone: float = 1.2 if kind == "head" else (0.6 if kind == "limb" else 1.0)
+	if last_power * zone >= KNOCKDOWN_FORCE:
+		start_knockdown(last_power * zone, away)
 
 
 func die(shot_direction: Vector3) -> void:
@@ -1144,3 +1196,77 @@ func apply_anticolumn(delta: float) -> void:
 	var steered := (flat + direction * flat_speed * 1.1 * avoid_blend).normalized() * flat_speed
 	velocity.x = steered.x
 	velocity.z = steered.z
+
+
+func start_knockdown(force: float, fallback_dir: Vector3) -> void:
+	var direction := Vector3(last_shot_dir.x, 0.0, last_shot_dir.z)
+	if direction.length() < 0.1:
+		direction = fallback_dir
+	if direction.length() < 0.1:
+		return
+	launch_dir = direction.normalized()
+	launch_speed = clampf(force * 2.4, 4.0, 11.0)
+	down_time = clampf(0.8 + 0.1 * force, 0.8, 1.4) + GETUP_TIME
+	knock_time = 0.0
+	stagger_time = 0.0
+	dash_state = 0
+	dash_cooldown = 4.0
+	attack_cooldown = maxf(attack_cooldown, down_time + 0.4)
+	show_popup("ОТБРОШЕН", true)
+
+
+func apply_lunge(delta: float) -> void:
+	lunge_cooldown = maxf(0.0, lunge_cooldown - delta)
+	if not is_instance_valid(player) or dying or down_time > 0.0 or crawling or not sees_player:
+		stall_time = 0.0
+		lunge_time = 0.0
+		return
+
+	var to_player := player.global_position - global_position
+	to_player.y = 0.0
+	var distance := to_player.length()
+
+	if lunge_time > 0.0:
+		lunge_time -= delta
+		var direction := to_player.normalized()
+		velocity.x = direction.x * LUNGE_SPEED
+		velocity.z = direction.z * LUNGE_SPEED
+		if distance <= attack_range + 0.35:
+			lunge_time = 0.0
+			attack_player()
+			attack_cooldown = attack_interval
+		if lunge_time <= 0.0:
+			lunge_cooldown = LUNGE_COOLDOWN
+		return
+
+	var cannot_hit: bool = distance > attack_range and distance < LUNGE_RANGE and attack_cooldown <= 0.0
+	if cannot_hit:
+		stall_time += delta
+	else:
+		stall_time = maxf(0.0, stall_time - delta * 2.0)
+	if stall_time >= LUNGE_STALL and lunge_cooldown <= 0.0:
+		lunge_time = LUNGE_TIME
+		stall_time = 0.0
+		dash_state = 2
+		dash_timer = LUNGE_TIME
+
+
+func launch_corpse(direction: Vector3, force: float) -> void:
+	if force < 1.5:
+		return
+	var flat := Vector3(direction.x, 0.0, direction.z)
+	if flat.length() < 0.1:
+		return
+	flat = flat.normalized()
+	var distance: float = clampf(force * 0.9, 0.0, 4.5)
+	var origin := global_position + Vector3(0.0, 0.9, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + flat * (distance + 0.5))
+	query.exclude = [get_rid()]
+	query.collision_mask = 1
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		distance = maxf(0.0, origin.distance_to(hit["position"]) - 0.5)
+	if distance < 0.2:
+		return
+	var tween := create_tween()
+	tween.tween_property(self, "global_position", global_position + flat * distance, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

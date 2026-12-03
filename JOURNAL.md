@@ -295,3 +295,39 @@ M	scripts/street_skeleton.gd
 A	scripts/street_skeleton.gd.bak9
 ```
  2 files changed, 709 insertions(+), 3 deletions(-)
+
+## 2026-12-03 11:16 — Сохранение 2026-12-03 11:16
+Изменено:
+```
+A	scenes/models/shotgun_model.tscn
+M	scripts/enemy.gd
+A	scripts/enemy.gd.bak10
+A	scripts/enemy.gd.bak13
+A	scripts/enemy.gd.bak14
+A	scripts/enemy.gd.bak16
+M	scripts/pistol.gd
+A	scripts/pistol.gd.bak10
+A	scripts/pistol.gd.bak11
+A	scripts/pistol.gd.bak12
+A	scripts/pistol.gd.bak13
+A	scripts/pistol.gd.bak14
+A	scripts/pistol.gd.bak15
+A	scripts/pistol.gd.bak16
+A	scripts/pistol.gd.bak17
+A	scripts/pistol.gd.bak18
+A	scripts/pistol.gd.bak19
+A	scripts/pistol.gd.bak20
+A	scripts/pistol.gd.bak21
+A	scripts/pistol.gd.bak22
+M	scripts/street_skeleton.gd
+A	scripts/street_skeleton.gd.bak10
+A	scripts/weapons.gd
+A	scripts/weapons.gd.bak14
+A	scripts/weapons.gd.bak16
+A	scripts/weapons.gd.bak17
+A	scripts/weapons.gd.bak22
+A	scripts/weapons.gd.uid
+A	tools/export_shotgun_model.gd
+A	tools/export_shotgun_model.gd.uid
+```
+ 30 files changed, 24208 insertions(+), 27 deletions(-)

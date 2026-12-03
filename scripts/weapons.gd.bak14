@@ -1,0 +1,17 @@
+extends RefCounted
+
+const DATA := {
+	"pistol": {
+		"name": "Пистолет",
+		"damage": 25.0,
+		"interval": 0.2,
+		"magazine": 8,
+		"reload": 1.5,
+		"pellets": 1,
+		"spread_hip": 0.018,
+		"spread_aim": 0.003,
+		"noise": 36.0,
+		"stopping_power": 1.0,
+		"falloff_range": 0.0,
+	},
+}

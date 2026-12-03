@@ -13,7 +13,7 @@ const PLAZA_CHANCE: float = 0.7
 const MAX_PLAZAS: int = 2
 const PLAZA_CENTER_CHANCE: float = 0.8
 const PLAZA_SIDE_CHANCE: float = 0.3
-const WIDE_MIN_PER_LINE: int = 2
+const WIDE_MIN_PER_LINE: int = 3
 const TROPE_MIN: int = 3
 const ATTEMPTS: int = 300
 const TROPE_CLOSED_CHANCE: float = 0.3
@@ -400,12 +400,19 @@ func ensure_wide_cells() -> bool:
                 have += 1
         while have < WIDE_MIN_PER_LINE:
             var options: Array = []
+            var spread: Array = []
             for i in range(1, path.size() - 1):
-                if String(kind.get(path[i], "")) == "u":
-                    options.append(i)
-            if options.is_empty():
+                if String(kind.get(path[i], "")) != "u":
+                    continue
+                options.append(i)
+                var prev_wide: bool = String(kind.get(path[i - 1], "")) == "o"
+                var next_wide: bool = String(kind.get(path[i + 1], "")) == "o"
+                if not prev_wide and not next_wide:
+                    spread.append(i)
+            var pool: Array = spread if not spread.is_empty() else options
+            if pool.is_empty():
                 return false
-            var pick: int = options[rng.randi_range(0, options.size() - 1)]
+            var pick: int = pool[rng.randi_range(0, pool.size() - 1)]
             kind[path[pick]] = "o"
             have += 1
     return true
@@ -553,7 +560,7 @@ func validate() -> Array:
             if String(kind.get(c, "")) == "o":
                 wide_cells += 1
         if wide_cells < WIDE_MIN_PER_LINE:
-            issues.append("на линии меньше двух 0")
+            issues.append("на линии меньше трёх 0")
         var first_cell: Vector2i = b["path"][0]
         if String(kind.get(first_cell, "")) != "o":
             issues.append("после Н не 0")
