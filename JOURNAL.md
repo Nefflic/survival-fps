@@ -471,3 +471,12 @@ R099	scenes/rooms/straight_right.tscn	world/prefabs/rooms/straight_right.tscn
 R098	scenes/rooms/tee.tscn	world/prefabs/rooms/tee.tscn
 ```
  134 files changed, 98 insertions(+), 36576 deletions(-)
+
+## 2026-12-03 12:07 — Сохранение 2026-12-03 12:07
+Изменено:
+```
+M	weapons/core/weapon_controller.gd
+M	weapons/core/weapons.gd
+M	weapons/pm/casing.gd
+```
+ 3 files changed, 203 insertions(+), 25 deletions(-)

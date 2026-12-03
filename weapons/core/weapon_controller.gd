@@ -5,6 +5,7 @@ extends Node3D
 @export var shot_interval: float = 0.2
 const HudUtil = preload("res://game/ui/hud_util.gd")
 const Weapons = preload("res://weapons/core/weapons.gd")
+const CasingScript = preload("res://weapons/pm/casing.gd")
 
 var ammo: int = 8
 var weapon_stats: Dictionary = Weapons.DATA["pistol"]
@@ -137,7 +138,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			select_weapon("shotgun")
 		if event.physical_keycode == KEY_R:
 			if (ammo < magazine or is_jammed()) and reload_remaining <= 0.0:
-				reload_remaining = reload_duration
+				reload_total = reload_duration * reload_time_scale()
+				reload_remaining = reload_total
 				reload_audio.play()
 
 
@@ -161,8 +163,10 @@ func _physics_process(delta: float) -> void:
 		aiming = false
 
 	camera.fov = move_toward(camera.fov, 65.0 if aiming else 85.0, 100.0 * delta)
-	var gun_position := Vector3(0.0, -0.0593, -0.5) if aiming \
-		else Vector3(0.28, -0.25, -0.55)
+	var gun_position: Vector3 = weapon_stats.get("aim_position", Vector3(0.0, -0.0593, -0.5)) if aiming \
+		else weapon_stats.get("hip_position", Vector3(0.28, -0.25, -0.55))
+	if reload_remaining > 0.0 and weapon_stats.has("reload_position"):
+		gun_position = weapon_stats["reload_position"]
 	update_motion(delta)
 	update_wall_pose(delta, gun_position)
 	update_slide(delta)
@@ -306,7 +310,7 @@ func make_target(at: Vector3) -> void:
 
 
 func update_wall_pose(delta: float, normal_position: Vector3) -> void:
-	var reach: float = 1.25 if weapon_id == "shotgun" else 0.9
+	var reach: float = float(weapon_stats.get("wall_reach", 0.9))
 	var closest: float = reach
 	var basis_world := camera.global_basis
 	var space := get_world_3d().direct_space_state
@@ -509,9 +513,10 @@ func eject_casing() -> void:
 
 
 func reload_progress() -> float:
-	if reload_remaining <= 0.0 or reload_duration <= 0.0:
+	var total: float = reload_total if reload_total > 0.0 else reload_duration
+	if reload_remaining <= 0.0 or total <= 0.0:
 		return 1.0
-	return clampf(1.0 - reload_remaining / reload_duration, 0.0, 1.0)
+	return clampf(1.0 - reload_remaining / total, 0.0, 1.0)
 
 
 func update_reload_pose(delta: float) -> void:
@@ -1214,6 +1219,10 @@ func fire_spread() -> void:
 	var shot_basis := Basis.looking_at(shot_forward, camera.global_basis.y)
 	var origin := camera.global_position.lerp(muzzle_transform.origin, hip)
 	var space := get_world_3d().direct_space_state
+	var barrel_query := PhysicsRayQueryParameters3D.create(camera.global_position, origin)
+	barrel_query.exclude = [player.get_rid()]
+	if not space.intersect_ray(barrel_query).is_empty():
+		origin = camera.global_position
 
 	var volley: Dictionary = {}
 	var impacts: int = 0
@@ -1408,6 +1417,11 @@ func gun_section(parent: Node3D, points: Array, length: float, material: Materia
 	return csg
 
 
+var chamber_points: Array = [CHAMBER_LOCAL[0], CHAMBER_LOCAL[1]]
+var spent_ejected: Array = [false, false]
+var reload_total: float = 1.5
+
+
 func build_shotgun_model() -> void:
 	# drop_v2
 	if load_shotgun_scene():
@@ -1505,32 +1519,171 @@ func update_shotgun_pose(delta: float) -> void:
 
 	var fired: int = clampi(magazine - ammo, 0, 2)
 	for i in range(2):
-		var chamber: Vector3 = CHAMBER_LOCAL[i]
+		var chamber: Vector3 = chamber_points[i]
 		var side: float = -1.0 if i == 0 else 1.0
+		var was_fired: bool = i < fired
 
 		var spent: Node3D = spent_shells[i]
-		var spent_visible: bool = reloading and i < fired and p >= 0.10 and p < 0.45
+		var spent_visible: bool = reloading and was_fired and p >= 0.07 and not bool(spent_ejected[i])
 		spent.visible = spent_visible
 		if spent_visible:
-			var t: float = (p - 0.10) / 0.35
-			var start: Vector3 = barrels_node.transform * chamber
-			spent.position = start + Vector3(side * 0.05 * t, 0.16 * t - 0.5 * t * t, 0.24 * t)
-			spent.rotation_degrees = Vector3(90.0 + 540.0 * t, 25.0 * t * side, 0.0)
+			var pull: float = smoothstep(0.10, 0.17, p)
+			spent.position = barrels_node.transform * (chamber + Vector3(0.0, 0.0, 0.03 * pull))
+			spent.rotation = Vector3(deg_to_rad(90.0) + barrels_node.rotation.x, 0.0, 0.0)
+			if p >= 0.17:
+				spent_ejected[i] = true
+				spent.visible = false
+				eject_shotgun_shell(i, spent)
 
 		var fresh: Node3D = fresh_shells[i]
-		var begin: float = 0.46 + 0.16 * float(i)
-		var k: float = smoothstep(begin, begin + 0.15, p)
-		var shown: bool = reloading and p >= begin - 0.04 and p < 0.96
-		fresh.visible = shown
-		if shown:
-			var from_pos: Vector3 = chamber + Vector3(0.03 + 0.02 * float(i), -0.075, 0.2)
-			fresh.position = from_pos.lerp(chamber, k)
-			fresh.rotation_degrees = Vector3(90.0 - (1.0 - k) * 35.0, (1.0 - k) * 12.0 * side, 0.0)
-			if k >= 1.0 and not bool(shell_clicked[i]):
-				shell_clicked[i] = true
-				reload_audio.play()
+		if was_fired:
+			var begin: float = 0.46 + 0.16 * float(i)
+			var k: float = smoothstep(begin, begin + 0.17, p)
+			var shown: bool = reloading and p >= begin - 0.04 and p < 0.96
+			fresh.visible = shown
+			if shown:
+				var stage_point: Vector3 = chamber + Vector3(0.0, 0.0, 0.05)
+				var start_point: Vector3 = chamber + Vector3(0.03 + 0.02 * float(i), -0.075, 0.2)
+				if k < 0.65:
+					var u: float = smoothstep(0.0, 1.0, k / 0.65)
+					fresh.position = start_point.lerp(stage_point, u)
+					fresh.rotation_degrees = Vector3(90.0 - (1.0 - u) * 35.0, (1.0 - u) * 12.0 * side, 0.0)
+				else:
+					fresh.position = stage_point.lerp(chamber, (k - 0.65) / 0.35)
+					fresh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+				if k >= 1.0 and not bool(shell_clicked[i]):
+					shell_clicked[i] = true
+					reload_audio.play()
+		else:
+			fresh.visible = reloading and open_amount > 0.05
+			fresh.position = chamber
+			fresh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	if not reloading:
 		shell_clicked = [false, false]
+		spent_ejected = [false, false]
+
+
+func reload_time_scale() -> float:
+	if weapon_id == "shotgun" and magazine - ammo == 1:
+		return 0.7
+	return 1.0
+
+
+func rounded_profile(width: float, height: float, radius: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var hw: float = width * 0.5
+	var hh: float = height * 0.5
+	var r: float = minf(radius, minf(hw, hh) * 0.9)
+	points.append(Vector2(-hw, -hh))
+	points.append(Vector2(hw, -hh))
+	for step in range(7):
+		var a: float = float(step) / 6.0 * PI * 0.5
+		points.append(Vector2(hw - r + cos(a) * r, hh - r + sin(a) * r))
+	for step in range(7):
+		var b: float = PI * 0.5 + float(step) / 6.0 * PI * 0.5
+		points.append(Vector2(-hw + r + cos(b) * r, hh - r + sin(b) * r))
+	return points
+
+
+func rebuild_breech_block(barrels: Node3D) -> void:
+	var block := barrels.get_node_or_null("BreechBlock") as MeshInstance3D
+	if block == null or not (block.mesh is BoxMesh):
+		return
+	var size: Vector3 = (block.mesh as BoxMesh).size
+	var tubes: Array[MeshInstance3D] = []
+	for child in barrels.get_children():
+		var inst := child as MeshInstance3D
+		if inst == null or not (inst.mesh is CylinderMesh):
+			continue
+		var cyl := inst.mesh as CylinderMesh
+		if cyl.height > 0.3:
+			tubes.append(inst)
+		elif absf(cyl.height - 0.0016) < 0.0002 and inst.position.z > 0.0:
+			barrels.remove_child(inst)
+			inst.free()
+	if tubes.size() < 2:
+		return
+	if tubes[0].position.x > tubes[1].position.x:
+		tubes.reverse()
+
+	var hole_radius: float = 0.0115
+	var hole_depth: float = 0.0115
+	var hx: float = (absf(tubes[0].position.x) + absf(tubes[1].position.x)) * 0.5
+	var cy: float = block.position.y
+	var face: float = block.position.z + size.z * 0.5
+	var floor_z: float = face - hole_depth
+
+	var cut_z: float = floor_z - 0.002
+	for tube in tubes:
+		var tube_mesh := (tube.mesh as CylinderMesh).duplicate() as CylinderMesh
+		var tube_front: float = tube.position.z - tube_mesh.height * 0.5
+		tube_mesh.height = cut_z - tube_front
+		tube.mesh = tube_mesh
+		tube.position.z = (tube_front + cut_z) * 0.5
+	for child in barrels.get_children():
+		var stray := child as MeshInstance3D
+		if stray == null or tubes.has(stray) or not (stray.mesh is CylinderMesh):
+			continue
+		var stray_mesh := stray.mesh as CylinderMesh
+		if stray_mesh.height < 0.03 and stray.position.z > floor_z - 0.02:
+			stray.visible = false
+	print("[breech] face=%.4f floor=%.4f cut=%.4f tubes=%d" % [face, floor_z, cut_z, tubes.size()])
+
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.03, 0.03, 0.035)
+	dark.roughness = 0.9
+
+	var csg := CSGCombiner3D.new()
+	csg.name = "BreechBlockCSG"
+	csg.use_collision = false
+	var profile := CSGPolygon3D.new()
+	profile.polygon = rounded_profile(size.x, size.y, 0.007)
+	profile.mode = CSGPolygon3D.MODE_DEPTH
+	profile.depth = size.z
+	profile.position = Vector3(0.0, cy, face)
+	profile.material = block.material_override
+	csg.add_child(profile)
+	for sx in [-hx, hx]:
+		var hole := CSGCylinder3D.new()
+		hole.operation = CSGShape3D.OPERATION_SUBTRACTION
+		hole.radius = hole_radius
+		hole.height = hole_depth + 0.004
+		hole.sides = 20
+		hole.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		hole.position = Vector3(sx, cy, face - hole_depth * 0.5 + 0.002)
+		hole.material = dark
+		csg.add_child(hole)
+	barrels.add_child(csg)
+	barrels.remove_child(block)
+	block.free()
+
+	var seat_z: float = face - 0.0015
+	chamber_points = [Vector3(-hx, cy, seat_z), Vector3(hx, cy, seat_z)]
+
+
+func eject_shotgun_shell(index: int, spent: Node3D) -> void:
+	var casing := Node3D.new()
+	casing.set_script(CasingScript)
+	get_tree().current_scene.add_child(casing)
+	var visual := spent.duplicate() as Node3D
+	visual.rotation = Vector3.ZERO
+	visual.position = Vector3.ZERO
+	visual.visible = true
+	casing.add_child(visual)
+	var model_scale: float = shotgun_node.scale.x
+	casing.global_position = spent.global_position
+	casing.global_rotation = spent.global_rotation
+	casing.scale = Vector3.ONE * model_scale
+	casing.set("rest_height", 0.0113 * model_scale)
+
+	var axes := camera.global_basis
+	var side: float = -1.0 if index == 0 else 1.0
+	var launch_velocity: Vector3 = axes.x * (side * randf_range(0.2, 0.7) + randf_range(0.6, 1.2)) \
+		+ axes.y * randf_range(1.0, 1.7) \
+		+ axes.z * randf_range(0.8, 1.5)
+	if player != null:
+		launch_velocity += player.velocity * 0.5
+	casing.call("launch", launch_velocity)
 
 
 func attach_muzzle_effects(target: Node3D) -> void:
@@ -1546,6 +1699,8 @@ func update_weapon_model() -> void:
 	if shotgun_node == null:
 		return
 	var use_shotgun: bool = weapon_id == "shotgun"
+	shotgun_node.position = Vector3.ZERO
+	shotgun_node.scale = Vector3.ONE * float(Weapons.DATA["shotgun"].get("model_scale", 1.0))
 	for child in weapon_mesh.get_children():
 		if child is Node3D and child != shotgun_node:
 			(child as Node3D).visible = not use_shotgun
@@ -1580,6 +1735,20 @@ func load_shotgun_scene() -> bool:
 	weapon_mesh.add_child(shotgun_node)
 	barrels_node = barrels
 	shotgun_muzzle = muzzle
+	var front_local: float = 0.0
+	for child in barrels.get_children():
+		var tube := child as MeshInstance3D
+		if tube != null and tube.mesh is CylinderMesh and (tube.mesh as CylinderMesh).height > 0.3:
+			front_local = minf(front_local, tube.position.z - (tube.mesh as CylinderMesh).height * 0.5)
+	if front_local < -0.1:
+		muzzle.position = Vector3(0.0, barrels.position.y + 0.0205, barrels.position.z + front_local - 0.01)
+		for child in barrels.get_children():
+			var bore := child as MeshInstance3D
+			if bore != null and bore.mesh is CylinderMesh:
+				var bore_mesh := bore.mesh as CylinderMesh
+				if absf(bore_mesh.height - 0.0016) < 0.0002 and absf(bore_mesh.top_radius - 0.0104) < 0.0003:
+					bore.position.z = front_local - 0.0007
+	rebuild_breech_block(barrels)
 	fresh_shells = [fresh_a, fresh_b]
 	spent_shells = [spent_a, spent_b]
 	return true

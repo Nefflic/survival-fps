@@ -2,6 +2,9 @@ extends RefCounted
 
 const DATA := {
 	"pistol": {
+		"hip_position": Vector3(0.28, -0.25, -0.55),
+		"aim_position": Vector3(0.0, -0.0593, -0.5),
+		"wall_reach": 0.9,
 		"wear_per_shot": 1.0,
 		"wear_tiers": [60.0, 100.0, 120.0],
 		"jam_chances": [0.15, 0.25, 0.40],
@@ -23,6 +26,11 @@ const DATA := {
 		"model_length": 1.0,
 	},
 	"shotgun": {
+		"hip_position": Vector3(0.30, -0.30, -0.85),
+		"aim_position": Vector3(0.0, -0.083, -0.50),
+		"reload_position": Vector3(0.10, -0.26, -0.72),
+		"model_scale": 1.5,
+		"wall_reach": 1.1,
 		"wear_per_shot": 1.0,
 		"wear_tiers": [50.0, 90.0, 120.0],
 		"jam_chances": [0.10, 0.20, 0.30],

@@ -4,6 +4,7 @@ var velocity: Vector3 = Vector3.ZERO
 var spin: Vector3 = Vector3.ZERO
 var age: float = 0.0
 var resting: bool = false
+var rest_height: float = 0.005
 
 
 func launch(initial: Vector3) -> void:
@@ -27,8 +28,8 @@ func _physics_process(delta: float) -> void:
     global_position += velocity * delta
     rotation += spin * delta
 
-    if global_position.y <= 0.005 and velocity.y < 0.0:
-        global_position.y = 0.005
+    if global_position.y <= rest_height and velocity.y < 0.0:
+        global_position.y = rest_height
         if absf(velocity.y) < 0.6:
             resting = true
             rotation = Vector3(0.0, rotation.y, PI * 0.5)
