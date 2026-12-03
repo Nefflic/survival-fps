@@ -494,3 +494,10 @@ M	world/generator/grid_generator.gd
 M	world/generator/street_build.gd
 ```
  8 files changed, 785 insertions(+), 574 deletions(-)
+
+## 2026-12-03 16:42 — Сохранение 2026-12-03 16:42
+Изменено:
+```
+M	entities/zombie/enemy.gd
+```
+ 1 file changed, 58 insertions(+)

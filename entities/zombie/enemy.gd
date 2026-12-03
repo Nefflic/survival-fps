@@ -1041,7 +1041,65 @@ func react_to_hit(kind: String, key: String) -> void:
 		start_knockdown(last_power * zone, away)
 
 
+const DEATH_SLIDE_MIN: float = 0.5
+const DEATH_SLIDE_MAX: float = 1.2
+const DEATH_SLIDE_TIME: float = 0.7
+const MICRO_DISTANCE: float = 0.4
+const MICRO_TIME: float = 0.35
+const STRONG_LAUNCH: float = 0.5
+const SLIDE_MAX_WAIT: float = 1.2
+
+
+func start_death_slide(shot_dir: Variant) -> void:
+	var dir := Vector3.ZERO
+	if shot_dir is Vector3:
+		dir = Vector3(shot_dir.x, 0.0, shot_dir.z)
+	if dir.length() < 0.05:
+		dir = Vector3(last_shot_dir.x, 0.0, last_shot_dir.z)
+	if dir.length() < 0.05:
+		return
+	dir = dir.normalized()
+	if launch_speed > STRONG_LAUNCH:
+		var waited: float = 0.0
+		while waited < SLIDE_MAX_WAIT and launch_speed > 0.3:
+			await get_tree().physics_frame
+			if not is_inside_tree():
+				return
+			waited += get_physics_process_delta_time()
+		run_slide(dir, MICRO_DISTANCE, MICRO_TIME)
+	else:
+		var distance: float = clampf(0.5 + last_power * 0.5, DEATH_SLIDE_MIN, DEATH_SLIDE_MAX)
+		run_slide(dir, distance, DEATH_SLIDE_TIME)
+
+
+func run_slide(dir: Vector3, distance: float, duration: float) -> void:
+	var from := global_position + Vector3(0.0, 0.5, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * (distance + 0.4))
+	query.exclude = [get_rid()]
+	query.collision_mask = 1
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		distance = maxf(0.0, from.distance_to(hit["position"]) - 0.4)
+	if distance < 0.05:
+		return
+	var state := {"prev": 0.0}
+	var tween := create_tween()
+	tween.tween_method(func(t: float) -> void:
+		var eased: float = 1.0 - (1.0 - t) * (1.0 - t)
+		var step: float = eased - float(state["prev"])
+		state["prev"] = eased
+		global_position += dir * distance * step,
+		0.0, 1.0, duration)
+
+
 func die(shot_direction: Vector3) -> void:
+	if dying:
+		return
+	_die_base(shot_direction)
+	start_death_slide(shot_direction)
+
+
+func _die_base(shot_direction: Vector3) -> void:
 	if dying:
 		return
 	dying = true
