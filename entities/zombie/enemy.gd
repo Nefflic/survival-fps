@@ -65,6 +65,8 @@ const RUSH_MAX: float = 1.6
 func _ready() -> void:
 	set_meta("target_hp", 100.0)
 	add_to_group("zombies")
+	collision_layer = 4
+	collision_mask = 1
 	base_speed *= randf_range(0.88, 1.15)
 	speed = base_speed
 	wander_center = global_position
@@ -184,6 +186,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 18.0 * delta
 
 	apply_behavior(delta)
+	apply_separation(delta)
 	apply_anticolumn(delta)
 	apply_lunge(delta)
 	apply_dodge(delta)
@@ -193,6 +196,30 @@ func _physics_process(delta: float) -> void:
 	animate(delta)
 	animate_joints()
 	apply_pose_effects(delta)
+
+
+const SEPARATION_RADIUS: float = 0.85
+const SEPARATION_PUSH: float = 1.6
+
+
+func apply_separation(_delta: float) -> void:
+	if dying or down_time > 0.0:
+		return
+	var push := Vector3.ZERO
+	for other in get_tree().get_nodes_in_group("zombies"):
+		if other == self or not is_instance_valid(other) or bool(other.get("dying")):
+			continue
+		var away: Vector3 = global_position - (other as Node3D).global_position
+		away.y = 0.0
+		var d: float = away.length()
+		if d >= SEPARATION_RADIUS:
+			continue
+		if d < 0.01:
+			away = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
+			d = 0.01
+		push += away.normalized() * (1.0 - d / SEPARATION_RADIUS)
+	velocity.x += push.x * SEPARATION_PUSH
+	velocity.z += push.z * SEPARATION_PUSH
 
 
 func attack_player() -> void:

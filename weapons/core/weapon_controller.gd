@@ -137,7 +137,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_2:
 			select_weapon("shotgun")
 		if event.physical_keycode == KEY_R:
-			if (ammo < magazine or is_jammed()) and reload_remaining <= 0.0:
+			if (ammo < magazine or is_jammed()) and reload_remaining <= 0.0 and not bool(player.get("sprinting")):
 				reload_total = reload_duration * reload_time_scale()
 				reload_remaining = reload_total
 				reload_audio.play()
@@ -150,6 +150,11 @@ func _physics_process(delta: float) -> void:
 	if feedback_remaining <= 0.0:
 		feedback_label.text = ""
 
+	if reload_remaining > 0.0 and bool(player.get("sprinting")):
+		reload_remaining = 0.0
+		reload_audio.stop()
+		feedback_label.text = "Перезарядка прервана бегом"
+		feedback_remaining = 1.0
 	if reload_remaining > 0.0:
 		reload_remaining = maxf(0.0, reload_remaining - delta)
 		if reload_remaining <= 0.0:
@@ -1507,7 +1512,7 @@ func build_shotgun_model() -> void:
 	shotgun_node.add_child(shotgun_muzzle)
 
 
-func update_shotgun_pose(delta: float) -> void:
+func update_shotgun_pose(_delta: float) -> void:
 	if shotgun_node == null or not shotgun_node.visible or barrels_node == null:
 		return
 	var reloading: bool = reload_remaining > 0.0
@@ -1520,7 +1525,6 @@ func update_shotgun_pose(delta: float) -> void:
 	var fired: int = clampi(magazine - ammo, 0, 2)
 	for i in range(2):
 		var chamber: Vector3 = chamber_points[i]
-		var side: float = -1.0 if i == 0 else 1.0
 		var was_fired: bool = i < fired
 
 		var spent: Node3D = spent_shells[i]
@@ -1547,7 +1551,7 @@ func update_shotgun_pose(delta: float) -> void:
 				if k < 0.65:
 					var u: float = smoothstep(0.0, 1.0, k / 0.65)
 					fresh.position = start_point.lerp(stage_point, u)
-					fresh.rotation_degrees = Vector3(90.0 - (1.0 - u) * 35.0, (1.0 - u) * 12.0 * side, 0.0)
+					fresh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 				else:
 					fresh.position = stage_point.lerp(chamber, (k - 0.65) / 0.35)
 					fresh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
@@ -1561,6 +1565,20 @@ func update_shotgun_pose(delta: float) -> void:
 	if not reloading:
 		shell_clicked = [false, false]
 		spent_ejected = [false, false]
+
+
+func dump_shotgun_parts() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if barrels_node == null:
+		return
+	var inv := barrels_node.global_transform.affine_inverse()
+	for node in barrels_node.find_children("*", "VisualInstance3D", true, false):
+		var inst := node as VisualInstance3D
+		var box: AABB = (inv * inst.global_transform) * inst.get_aabb()
+		print("[parts] %s | %s | vis=%s | z %.4f..%.4f | y %.4f..%.4f" % [
+			str(barrels_node.get_path_to(inst)), inst.get_class(), str(inst.visible),
+			box.position.z, box.end.z, box.position.y, box.end.y])
 
 
 func reload_time_scale() -> float:
@@ -1616,10 +1634,14 @@ func rebuild_breech_block(barrels: Node3D) -> void:
 	var cut_z: float = floor_z - 0.002
 	for tube in tubes:
 		var tube_mesh := (tube.mesh as CylinderMesh).duplicate() as CylinderMesh
-		var tube_front: float = tube.position.z - tube_mesh.height * 0.5
-		tube_mesh.height = cut_z - tube_front
+		var before: AABB = tube.transform * tube_mesh.get_aabb()
+		var axis_scale: float = maxf(0.0001, tube.transform.basis.y.length())
+		tube_mesh.height = (cut_z - before.position.z) / axis_scale
 		tube.mesh = tube_mesh
-		tube.position.z = (tube_front + cut_z) * 0.5
+		tube.position.z = (before.position.z + cut_z) * 0.5
+		var after: AABB = tube.transform * tube_mesh.get_aabb()
+		print("[tube] %s z %.4f..%.4f -> %.4f..%.4f scale=%.3f" % [
+			str(tube.name), before.position.z, before.end.z, after.position.z, after.end.z, axis_scale])
 	for child in barrels.get_children():
 		var stray := child as MeshInstance3D
 		if stray == null or tubes.has(stray) or not (stray.mesh is CylinderMesh):
@@ -1748,7 +1770,14 @@ func load_shotgun_scene() -> bool:
 				var bore_mesh := bore.mesh as CylinderMesh
 				if absf(bore_mesh.height - 0.0016) < 0.0002 and absf(bore_mesh.top_radius - 0.0104) < 0.0003:
 					bore.position.z = front_local - 0.0007
+	var shell_zfix: float = 0.0003
+	for shell in [fresh_a, fresh_b, spent_a, spent_b]:
+		for part_name in ["Rim", "Primer"]:
+			var part := shell.get_node_or_null(part_name) as Node3D
+			if part != null:
+				part.position.y += shell_zfix
 	rebuild_breech_block(barrels)
+	dump_shotgun_parts()
 	fresh_shells = [fresh_a, fresh_b]
 	spent_shells = [spent_a, spent_b]
 	return true

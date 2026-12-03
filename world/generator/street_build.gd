@@ -121,7 +121,7 @@ static func is_narrow(g, c: Vector2i) -> bool:
     return k == "u" or k == "t" or k == "T"
 
 
-static func trope_width(g, c: Vector2i) -> float:
+static func trope_width(_g, _c: Vector2i) -> float:
     return TROPE_WIDTH
 
 

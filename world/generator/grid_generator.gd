@@ -1136,6 +1136,7 @@ func find_plaza_block() -> void:
     for x in range(rect.position.x, rect.end.x):
         for y in range(rect.position.y, rect.end.y):
             plaza_block[Vector2i(x, y)] = true
+    @warning_ignore("integer_division")
     plaza_center = rect.position + rect.size / 2
 
 

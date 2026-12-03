@@ -480,3 +480,17 @@ M	weapons/core/weapons.gd
 M	weapons/pm/casing.gd
 ```
  3 files changed, 203 insertions(+), 25 deletions(-)
+
+## 2026-12-03 13:05 — Сохранение 2026-12-03 13:05
+Изменено:
+```
+M	entities/player/player.gd
+M	entities/zombie/enemy.gd
+M	game/combat/combat.gd
+M	game/ui/minimap.gd
+M	weapons/core/weapon_controller.gd
+M	weapons/pm/casing.gd
+M	world/generator/grid_generator.gd
+M	world/generator/street_build.gd
+```
+ 8 files changed, 785 insertions(+), 574 deletions(-)
