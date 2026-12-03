@@ -528,3 +528,14 @@ M	weapons/pm/tools/export_pistol_parts.gd
 M	weapons/pm/tools/export_pistol_stage2.gd
 ```
  7 files changed, 627 insertions(+), 379 deletions(-)
+
+## 2026-12-03 19:16 — Сохранение 2026-12-03 19:16
+Изменено:
+```
+M	tools/build_pm_model.py
+M	weapons/pm/parts/grip.tscn
+M	weapons/pm/parts/magazine.tscn
+M	weapons/pm/parts/slide.tscn
+M	weapons/pm/pm_model.tscn
+```
+ 5 files changed, 185 insertions(+), 149 deletions(-)

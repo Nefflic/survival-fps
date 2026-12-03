@@ -1,106 +1,113 @@
-[gd_scene format=3 uid="uid://c563mgg8eiams"]
+[gd_scene format=3]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
 albedo_color = Color(0.1, 0.1, 0.11, 1)
 
-[sub_resource type="BoxMesh" id="BoxMesh_1"]
-size = Vector3(0.043560058, 0.019765625, 0.2)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
 albedo_color = Color(0.3, 0.11, 0.07, 1)
 
-[sub_resource type="BoxMesh" id="BoxMesh_3"]
-size = Vector3(0.043, 0.119331054, 0.05625)
-
-[sub_resource type="BoxMesh" id="BoxMesh_5"]
-size = Vector3(0.032, 0.11652344, 0.005)
-
-[sub_resource type="BoxMesh" id="BoxMesh_6"]
-size = Vector3(0.018, 0.11, 0.005)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8"]
-albedo_color = Color(0.2, 0.07, 0.04, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_7"]
-size = Vector3(0.0014, 0.016, 0.016)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_10"]
-albedo_color = Color(0.3, 0.3, 0.32, 1)
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_9"]
-top_radius = 0.004
-bottom_radius = 0.004
-height = 0.0016
-radial_segments = 10
+[sub_resource type="CylinderMesh" id="CylinderMesh_3"]
+top_radius = 0.0095
+bottom_radius = 0.0095
+height = 0.0014
+radial_segments = 16
 rings = 1
 
-[sub_resource type="BoxMesh" id="BoxMesh_11"]
-size = Vector3(0.006, 0.008, 0.012)
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4"]
+albedo_color = Color(0.2, 0.07, 0.04, 1)
 
-[sub_resource type="BoxMesh" id="BoxMesh_12"]
+[sub_resource type="CylinderMesh" id="CylinderMesh_5"]
+top_radius = 0.0055
+bottom_radius = 0.0055
+height = 0.0016
+radial_segments = 12
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6"]
+albedo_color = Color(0.3, 0.3, 0.32, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_7"]
+size = Vector3(0.009, 0.0012, 0.0006)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8"]
+albedo_color = Color(0.05, 0.05, 0.055, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_9"]
 size = Vector3(0.008, 0.02, 0.008)
 
-[sub_resource type="CylinderMesh" id="CylinderMesh_13"]
+[sub_resource type="CylinderMesh" id="CylinderMesh_10"]
 top_radius = 0.0075
 bottom_radius = 0.0075
 height = 0.012
 radial_segments = 12
 rings = 1
 
-[node name="Grip" type="Node3D" unique_id=790547447]
 
-[node name="Frame" type="MeshInstance3D" parent="." unique_id=1445156565]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0004177261, 0.0051171873, 0)
-material_override = SubResource("StandardMaterial3D_2")
-mesh = SubResource("BoxMesh_1")
+[node name="Grip" type="Node3D"]
 
-[node name="GripBody" type="MeshInstance3D" parent="." unique_id=1113130304]
-transform = Transform3D(1, 0, 0, 0, 0.9781476, 0.2079117, 0, -0.2079117, 0.9781476, 0, -0.0547867, 0.07608669)
-material_override = SubResource("StandardMaterial3D_4")
-mesh = SubResource("BoxMesh_3")
+[node name="Frame" type="CSGPolygon3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.105)
+polygon = PackedVector2Array(-0.018, 0.008909, -0.017833, 0.007104, -0.017333, 0.005626, -0.0165, 0.004477, -0.015333, 0.003657, -0.013833, 0.003164, -0.012, 0.003, 0.012, 0.003, 0.013833, 0.003164, 0.015333, 0.003657, 0.0165, 0.004477, 0.017333, 0.005626, 0.017833, 0.007104, 0.018, 0.008909, 0.018, 0.0155, 0.017986, 0.015653, 0.017944, 0.015778, 0.017875, 0.015875, 0.017778, 0.015944, 0.017653, 0.015986, 0.0175, 0.016, -0.0175, 0.016, -0.017653, 0.015986, -0.017778, 0.015944, -0.017875, 0.015875, -0.017944, 0.015778, -0.017986, 0.015653, -0.018, 0.0155)
+depth = 0.205
+material = SubResource("StandardMaterial3D_1")
 
-[node name="FrontStrap" type="MeshInstance3D" parent="." unique_id=134643476]
-transform = Transform3D(1, 0, 0, 0, 0.9781476, 0.2079117, 0, -0.2079117, 0.9781476, 0, -0.06250956, 0.046421852)
-material_override = SubResource("StandardMaterial3D_2")
-mesh = SubResource("BoxMesh_5")
-
-[node name="RearStrap" type="MeshInstance3D" parent="." unique_id=723221180]
-transform = Transform3D(1, 0, 0, 0, 0.9781476, 0.2079117, 0, -0.2079117, 0.9781476, 0, -0.0543, 0.1009)
-material_override = SubResource("StandardMaterial3D_2")
-mesh = SubResource("BoxMesh_6")
-
-[node name="StarLeft" type="MeshInstance3D" parent="." unique_id=958134172]
-transform = Transform3D(1, 0, 0, 0, 0.9781476, 0.2079117, 0, -0.2079117, 0.9781476, -0.0222, -0.0717, 0.0765)
-material_override = SubResource("StandardMaterial3D_8")
-mesh = SubResource("BoxMesh_7")
-
-[node name="StarRight" type="MeshInstance3D" parent="." unique_id=1110490266]
-transform = Transform3D(1, 0, 0, 0, 0.9781476, 0.2079117, 0, -0.2079117, 0.9781476, 0.0222, -0.0717, 0.0765)
-material_override = SubResource("StandardMaterial3D_8")
-mesh = SubResource("BoxMesh_7")
-
-[node name="ScrewLeft" type="MeshInstance3D" parent="." unique_id=1197991994]
-transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.0223, -0.0518, 0.0886)
-material_override = SubResource("StandardMaterial3D_10")
-mesh = SubResource("CylinderMesh_9")
-
-[node name="LanyardRing" type="MeshInstance3D" parent="." unique_id=810942581]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1125, 0.1057)
-material_override = SubResource("StandardMaterial3D_10")
-mesh = SubResource("BoxMesh_11")
-
-[node name="Guard" type="CSGPolygon3D" parent="." unique_id=877591206]
-transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.004, 0, 0)
-polygon = PackedVector2Array(-0.025, -0.002, -0.025, -0.02098, -0.024853, -0.023225, -0.024441, -0.025022, -0.023809, -0.026417, -0.022982, -0.027482, -0.021917, -0.028309, -0.020522, -0.028941, -0.018725, -0.029353, -0.016491, -0.0295, 0.030992, -0.0295, 0.033256, -0.029365, 0.035087, -0.028982, 0.036506, -0.028399, 0.037568, -0.02765, 0.038367, -0.026717, 0.038965, -0.025514, 0.039358, -0.023956, 0.0395, -0.021965, 0.0395, -0.012, 0.0445, -0.012, 0.0445, -0.022035, 0.044298, -0.024732, 0.04366, -0.027236, 0.04254, -0.029471, 0.040932, -0.03135, 0.0389, -0.032788, 0.036538, -0.033768, 0.0339, -0.034323, 0.031008, -0.0345, -0.016509, -0.0345, -0.019432, -0.034303, -0.022103, -0.033684, -0.024489, -0.032597, -0.026518, -0.031018, -0.028097, -0.028989, -0.029184, -0.026603, -0.029803, -0.023932, -0.03, -0.02102, -0.03, -0.002)
-depth = 0.008
+[node name="GripBody" type="CSGPolygon3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.0215, 0, 0)
+polygon = PackedVector2Array(0.027569, -0.011944, 0.02745, -0.010667, 0.027538, -0.009467, 0.027833, -0.008343, 0.028336, -0.007295, 0.029046, -0.006324, 0.029964, -0.005429, 0.039104, 0.002243, 0.040675, 0.003425, 0.042324, 0.004401, 0.044051, 0.005171, 0.045855, 0.005734, 0.047738, 0.006091, 0.049698, 0.006241, 0.063403, 0.006564, 0.066714, 0.006529, 0.069982, 0.006268, 0.073208, 0.005779, 0.076391, 0.005063, 0.079532, 0.00412, 0.08263, 0.002951, 0.085564, 0.001727, 0.088764, 0.000178, 0.091609, -0.001652, 0.094098, -0.003761, 0.09623, -0.006152, 0.098007, -0.008822, 0.099427, -0.011773, 0.101662, -0.017333, 0.102344, -0.019201, 0.102896, -0.021092, 0.103319, -0.023008, 0.103613, -0.024948, 0.103778, -0.026912, 0.103814, -0.028899, 0.103215, -0.070701, 0.103117, -0.073358, 0.102899, -0.075997, 0.102562, -0.078618, 0.102105, -0.081221, 0.101528, -0.083805, 0.100832, -0.086372, 0.099868, -0.089628, 0.098953, -0.091981, 0.09772, -0.093923, 0.096168, -0.095456, 0.094299, -0.096579, 0.092111, -0.097292, 0.089605, -0.097596, 0.042097, -0.099352, 0.040858, -0.099288, 0.039806, -0.098995, 0.038941, -0.098476, 0.038263, -0.097728, 0.037772, -0.096753, 0.037468, -0.09555, 0.032432, -0.06405, 0.032234, -0.062732, 0.032064, -0.061411, 0.031921, -0.060088, 0.031804, -0.058762, 0.031715, -0.057434, 0.031652, -0.056103, 0.030848, -0.034397, 0.030784, -0.033066, 0.030691, -0.031738, 0.03057, -0.030413, 0.030419, -0.029091, 0.03024, -0.027772, 0.030031, -0.026456)
+depth = 0.043
 material = SubResource("StandardMaterial3D_2")
 
-[node name="Trigger" type="MeshInstance3D" parent="." unique_id=144583084]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.015, 0.005)
-material_override = SubResource("StandardMaterial3D_10")
-mesh = SubResource("BoxMesh_12")
+[node name="RearRound" type="CSGPolygon3D" parent="GripBody"]
+transform = Transform3D(0, 1, 0, 0, 0, -1, -1, 0, 0, 0, -0.11, -0.0215)
+operation = 1
+polygon = PackedVector2Array(-0.0215, 0.0005, -0.021486, 0.000347, -0.021444, 0.000222, -0.021375, 0.000125, -0.021278, 5.6e-05, -0.021153, 1.4e-05, -0.021, 0, 0.021, 0, 0.021153, 1.4e-05, 0.021278, 5.6e-05, 0.021375, 0.000125, 0.021444, 0.000222, 0.021486, 0.000347, 0.0215, 0.0005, 0.0215, 0.0875, 0.021028, 0.092694, 0.019611, 0.096944, 0.01725, 0.10025, 0.013944, 0.102611, 0.009694, 0.104028, 0.0045, 0.1045, -0.0045, 0.1045, -0.009694, 0.104028, -0.013944, 0.102611, -0.01725, 0.10025, -0.019611, 0.096944, -0.021028, 0.092694, -0.0215, 0.0875)
+depth = 0.13
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Hammer" type="MeshInstance3D" parent="." unique_id=534171920]
+[node name="FrontStrap" type="CSGPolygon3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.015, 0, 0)
+polygon = PackedVector2Array(0.028172, -0.007665, 0.030969, -0.024151, 0.031212, -0.025662, 0.031431, -0.027177, 0.031625, -0.028695, 0.031794, -0.030215, 0.031938, -0.031738, 0.032057, -0.033264, 0.032151, -0.034791, 0.032221, -0.036321, 0.032877, -0.054029, 0.032942, -0.055498, 0.03303, -0.056963, 0.03314, -0.058426, 0.033272, -0.059887, 0.033426, -0.061346, 0.033603, -0.062802, 0.033801, -0.064257, 0.034022, -0.06571, 0.039375, -0.099184, 0.035425, -0.099816, 0.030072, -0.06634, 0.029842, -0.064828, 0.029635, -0.063314, 0.029452, -0.061797, 0.029291, -0.060277, 0.029153, -0.058756, 0.029039, -0.057232, 0.028948, -0.055706, 0.028879, -0.054179, 0.028223, -0.036471, 0.028157, -0.035005, 0.028067, -0.033542, 0.027953, -0.032082, 0.027815, -0.030625, 0.027653, -0.02917, 0.027468, -0.027717, 0.027258, -0.026267, 0.027024, -0.024818, 0.024228, -0.008335)
+depth = 0.03
+material = SubResource("StandardMaterial3D_1")
+
+[node name="HeelPlate" type="CSGPolygon3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.017, 0, 0)
+polygon = PackedVector2Array(0.038045, -0.099201, 0.097545, -0.097001, 0.097655, -0.099999, 0.038155, -0.102199)
+depth = 0.034
+material = SubResource("StandardMaterial3D_1")
+
+[node name="StarLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.0222, -0.0638, 0.0697)
+material_override = SubResource("StandardMaterial3D_4")
+mesh = SubResource("CylinderMesh_3")
+
+[node name="StarRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0.0222, -0.0638, 0.0697)
+material_override = SubResource("StandardMaterial3D_4")
+mesh = SubResource("CylinderMesh_3")
+
+[node name="RearScrew" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, -0.0386, 0.1047)
+material_override = SubResource("StandardMaterial3D_6")
+mesh = SubResource("CylinderMesh_5")
+
+[node name="RearScrewSlot" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0386, 0.1055)
+material_override = SubResource("StandardMaterial3D_8")
+mesh = SubResource("BoxMesh_7")
+
+[node name="Guard" type="CSGPolygon3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.005, 0, 0)
+polygon = PackedVector2Array(-0.041, 0.003, -0.041, -0.018479, -0.040858, -0.020654, -0.040466, -0.022364, -0.039881, -0.02366, -0.039129, -0.024629, -0.03816, -0.025381, -0.036864, -0.025966, -0.035154, -0.026358, -0.032991, -0.0265, 0.022993, -0.0265, 0.025239, -0.026382, 0.027044, -0.026053, 0.028411, -0.025562, 0.029382, -0.024965, 0.030058, -0.024275, 0.030546, -0.023419, 0.030875, -0.02227, 0.031, -0.020702, 0.031, -0.012, 0.037, -0.012, 0.037, -0.020798, 0.036781, -0.023331, 0.036079, -0.025738, 0.034848, -0.027889, 0.033118, -0.02966, 0.030995, -0.030977, 0.028581, -0.031853, 0.025917, -0.032344, 0.023007, -0.0325, -0.033009, -0.0325, -0.036002, -0.032298, -0.038761, -0.031659, -0.041247, -0.030526, -0.043371, -0.028871, -0.045026, -0.026747, -0.046159, -0.024261, -0.046798, -0.021502, -0.047, -0.018521, -0.047, 0.003)
+depth = 0.01
+material = SubResource("StandardMaterial3D_1")
+
+[node name="Trigger" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.013, -0.006)
+material_override = SubResource("StandardMaterial3D_6")
+mesh = SubResource("BoxMesh_9")
+
+[node name="Hammer" type="MeshInstance3D" parent="."]
 transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0.038, 0.108)
-material_override = SubResource("StandardMaterial3D_10")
-mesh = SubResource("CylinderMesh_13")
+material_override = SubResource("StandardMaterial3D_6")
+mesh = SubResource("CylinderMesh_10")
