@@ -314,9 +314,10 @@ func instantiate_rooms() -> void:
         data["node"] = node
 
 
-func make_box(at: Vector3, size: Vector3, color: Color) -> void:
+func make_box(at: Vector3, size: Vector3, color: Color, yaw: float = 0.0) -> StaticBody3D:
     var body := StaticBody3D.new()
     body.position = at
+    body.rotation.y = yaw
     root.add_child(body)
 
     var visual := MeshInstance3D.new()
@@ -333,6 +334,7 @@ func make_box(at: Vector3, size: Vector3, color: Color) -> void:
     shape.size = size
     collision.shape = shape
     body.add_child(collision)
+    return body
 
 
 func seal_open_doors() -> void:
@@ -1081,9 +1083,25 @@ func build_walls() -> void:
             var mid := (a + b) * 0.5 + n * 0.1
             var length := a.distance_to(b)
             var size := Vector3(0.2, WALL_H, length)
+            var yaw: float = 0.0
             if absf(a.y - b.y) < 0.01:
                 size = Vector3(length, WALL_H, 0.2)
-            make_box(center + Vector3(mid.x, y, mid.y), size, wall_color)
+            elif absf(a.x - b.x) >= 0.01:
+                size = Vector3(length + 0.2, WALL_H, 0.2)
+                yaw = atan2(-(b.y - a.y), b.x - a.x)
+            var wall_body := make_box(center + Vector3(mid.x, y, mid.y), size, wall_color, yaw)
+            if street_mode and StreetBuild.is_open_street(self, c):
+                var nbc := c + Vector2i(roundi(n.x), roundi(n.y))
+                var ng: String = StreetBuild.glyph_of(self, nbc)
+                if StreetBuild.is_narrow(self, nbc) or ng in ["U", "T", "У", "Т"]:
+                    wall_body.get_child(0).visible = false
+            if street_mode and StreetBuild.is_narrow(self, c):
+                for sd in SIDES:
+                    var sv := Vector2(DIRS[sd])
+                    if StreetBuild.is_open_street(self, c + DIRS[sd]) and minf(a.dot(sv), b.dot(sv)) > CELL * 0.5 - 1.5:
+                        wall_body.get_child(0).visible = false
+                if street_mode and StreetBuild.is_narrow(self, c) and StreetBuild.column_hit(self, c, (a + b) * 0.5):
+                    wall_body.get_child(0).visible = false
 
 
 func join_goals() -> void:

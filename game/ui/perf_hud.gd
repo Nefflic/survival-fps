@@ -13,6 +13,11 @@ var last_phys: int = 0
 var last_drawn: int = 0
 var steps_per_frame: float = 0.0
 var prof_last_phys: int = 0
+var phys_sum: float = 0.0
+var script_sum: float = 0.0
+var samples: int = 0
+var avg_phys_ms: float = 0.0
+var avg_script_ms: float = 0.0
 
 
 func _ready() -> void:
@@ -29,11 +34,19 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
     worst_ms = maxf(worst_ms, delta * 1000.0)
+    phys_sum += float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS))
+    script_sum += float(Performance.get_monitor(Performance.TIME_PROCESS))
+    samples += 1
     elapsed += delta
     if elapsed < REFRESH:
         return
     elapsed = 0.0
     shown_worst = worst_ms
+    avg_phys_ms = phys_sum / maxf(1.0, float(samples)) * 1000.0
+    avg_script_ms = script_sum / maxf(1.0, float(samples)) * 1000.0
+    phys_sum = 0.0
+    script_sum = 0.0
+    samples = 0
     worst_ms = 0.0
     var phys: int = Engine.get_physics_frames()
     var drawn: int = Engine.get_frames_drawn()
@@ -80,8 +93,8 @@ func prof_line() -> String:
 func build_text() -> String:
     var fps: int = int(Engine.get_frames_per_second())
     var frame_ms: float = 1000.0 / maxf(1.0, float(fps))
-    var script_ms: float = float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0
-    var physics_ms: float = float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
+    var script_ms: float = avg_script_ms
+    var physics_ms: float = avg_phys_ms
     var nav_ms: float = float(Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS)) * 1000.0
     var calls: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
     var objects: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))

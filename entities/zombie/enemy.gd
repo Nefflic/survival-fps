@@ -33,6 +33,9 @@ var section_lost: Dictionary = {}
 var section_materials: Dictionary = {}
 var section_meshes: Dictionary = {}
 var section_shapes: Dictionary = {}
+var section_boxes: Dictionary = {}
+var bounds_area: Area3D
+var bounds_shape: CollisionShape3D
 var limb_nodes: Dictionary = {}
 var level_cache: Dictionary = {}
 var attack_interval: float = 1.0
@@ -104,6 +107,7 @@ func _ready() -> void:
 	lod_capsule = visual
 	build_body()
 	build_hitboxes()
+	make_bounds()
 
 
 const TICK_NEAR: float = 12.0
@@ -132,6 +136,11 @@ static func rebuild_rank(tree: SceneTree, origin: Vector3) -> void:
 	var full: float = INF if ds.size() <= RANK_FULL else float(ds[RANK_FULL - 1])
 	var half: float = INF if ds.size() <= RANK_HALF else float(ds[RANK_HALF - 1])
 	rank_limits = Vector2(full, half)
+
+
+func apply_hitboxes(on: bool) -> void:
+	if bounds_shape != null and is_instance_valid(bounds_shape):
+		bounds_shape.set_deferred("disabled", not on)
 
 
 func tick_stride() -> int:
@@ -555,6 +564,9 @@ func animate(delta: float) -> void:
 	var face := Vector3.ZERO
 	if sees_player and is_instance_valid(player):
 		face = player.global_position - global_position
+		face.y = 0.0
+		if moving > 0.3 and face.length() > 6.0 and flat.dot(face.normalized()) < moving * 0.2:
+			face = flat
 	elif moving > 0.1:
 		face = flat
 	face.y = 0.0
@@ -730,22 +742,52 @@ func build_hitboxes() -> void:
 			if segment.mesh is BoxMesh:
 				box_size = (segment.mesh as BoxMesh).size + Vector3(0.06, 0.0, 0.06)
 
-			var area := Area3D.new()
-			area.collision_layer = 1 << 5
-			area.collision_mask = 0
-			area.monitoring = false
-			area.set_meta("hit_owner", self)
-			area.set_meta("hit_part", key)
-
-			var shape_node := CollisionShape3D.new()
-			var box := BoxShape3D.new()
-			box.size = box_size
-			shape_node.shape = box
-			area.add_child(shape_node)
-			segment.add_child(area)
-			section_shapes[key] = shape_node
+			section_boxes[key] = box_size
 
 	update_condition()
+
+
+func make_bounds() -> void:
+	if section_boxes.is_empty():
+		return
+	var area := Area3D.new()
+	area.collision_layer = 1 << 5
+	area.collision_mask = 0
+	area.monitoring = false
+	area.set_meta("hit_owner", self)
+	area.set_meta("hit_bounds", true)
+	var shape_node := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.8, 2.3, 1.8)
+	shape_node.shape = box
+	shape_node.position = Vector3(0.0, 0.95, 0.0)
+	area.add_child(shape_node)
+	add_child(area)
+	bounds_area = area
+	bounds_shape = shape_node
+
+
+func refine_hit(from: Vector3, to: Vector3) -> Dictionary:
+	var best: Dictionary = {}
+	var best_dist: float = INF
+	for key in section_boxes:
+		if section_lost.has(key):
+			continue
+		var segment := section_meshes.get(key) as MeshInstance3D
+		if segment == null or not is_instance_valid(segment):
+			continue
+		var xf: Transform3D = segment.global_transform
+		var inv: Transform3D = xf.affine_inverse()
+		var size: Vector3 = section_boxes[key]
+		var local_hit: Variant = AABB(-size * 0.5, size).intersects_segment(inv * from, inv * to)
+		if local_hit == null:
+			continue
+		var world_point: Vector3 = xf * (local_hit as Vector3)
+		var dist: float = from.distance_squared_to(world_point)
+		if dist < best_dist:
+			best_dist = dist
+			best = {"position": world_point, "part": key}
+	return best
 
 
 func leg_section_at(local: Vector3) -> String:
@@ -795,7 +837,6 @@ func lose_section(key: String) -> void:
 		tint_section(lost_key)
 		if String(entry[0]) == "hand":
 			(section_meshes[lost_key] as MeshInstance3D).visible = false
-		(section_shapes[lost_key] as CollisionShape3D).set_deferred("disabled", true)
 
 	call_deferred("update_condition")
 
@@ -1285,8 +1326,8 @@ func _die_base(shot_direction: Vector3) -> void:
 	set_deferred("collision_mask", 0)
 	if body_collision != null:
 		body_collision.set_deferred("disabled", true)
-	for shape_key in section_shapes:
-		(section_shapes[shape_key] as CollisionShape3D).set_deferred("disabled", true)
+	if bounds_shape != null and is_instance_valid(bounds_shape):
+		bounds_shape.set_deferred("disabled", true)
 
 	var flat := Vector3(shot_direction.x, 0.0, shot_direction.z)
 	var fall_back := true

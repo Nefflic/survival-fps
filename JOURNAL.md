@@ -573,3 +573,26 @@ M	world/generator/street_build.gd
 M	world/generator/street_skeleton.gd
 ```
  28 files changed, 983 insertions(+), 221 deletions(-)
+
+## 2026-12-06 18:59 — Сохранение 2026-12-06 18:59
+Изменено:
+```
+M	entities/zombie/enemy.gd
+M	game/debug/test_mode.gd
+M	game/ui/perf_hud.gd
+A	tools/check_passages.gd
+A	tools/check_passages.gd.uid
+A	tools/dump_passages.gd
+A	tools/dump_passages.gd.uid
+M	weapons/core/weapon_controller.gd
+M	world/generator/building_plan.gd
+A	world/generator/facade_decor.gd
+A	world/generator/facade_decor.gd.uid
+M	world/generator/grid_generator.gd
+A	world/generator/passage_geometry.gd
+A	world/generator/passage_geometry.gd.uid
+A	world/generator/passage_plan.gd
+A	world/generator/passage_plan.gd.uid
+M	world/generator/street_build.gd
+```
+ 17 files changed, 1242 insertions(+), 33 deletions(-)

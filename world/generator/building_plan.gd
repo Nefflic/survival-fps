@@ -9,12 +9,12 @@ const PICK_TRIES: int = 40
 const DIRS4 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const DIAGS := [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 const PALETTE := [
-    Color(0.50, 0.42, 0.30),
-    Color(0.55, 0.38, 0.30),
-    Color(0.44, 0.44, 0.42),
-    Color(0.40, 0.36, 0.30),
-    Color(0.52, 0.48, 0.36),
-    Color(0.38, 0.42, 0.40),
+    Color(0.80, 0.62, 0.38),
+    Color(0.74, 0.43, 0.30),
+    Color(0.86, 0.78, 0.60),
+    Color(0.78, 0.55, 0.48),
+    Color(0.84, 0.72, 0.42),
+    Color(0.62, 0.66, 0.60),
 ]
 const LETTERS: String = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 

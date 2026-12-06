@@ -11,6 +11,7 @@ var status: Label
 var panel: PanelContainer
 var count_label: Label
 var checks: Dictionary = {}
+var hitboxes_on: bool = true
 var saved_mouse_mode: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -51,6 +52,7 @@ func build_panel(layer: CanvasLayer) -> void:
 	add_toggle(box, "lod", "LOD зомби", func(on: bool) -> void: EnemyScript.lod_enabled = on)
 	add_toggle(box, "sep", "Разделение зомби", func(on: bool) -> void: EnemyScript.separation_enabled = on)
 	add_toggle(box, "tick", "Тики по дистанции", func(on: bool) -> void: EnemyScript.tick_lod_enabled = on)
+	add_toggle(box, "hit", "Хитбоксы зомби (выкл - пули не попадают)", func(on: bool) -> void: set_hitboxes(on))
 	box.add_child(HSeparator.new())
 	add_action(box, "Зомби перед собой x1", func() -> void: spawn_in_front(1))
 	add_action(box, "Зомби перед собой x5", func() -> void: spawn_in_front(SPAWN_ROW))
@@ -89,6 +91,7 @@ func sync_checks() -> void:
 	set_check("lod", EnemyScript.lod_enabled)
 	set_check("sep", EnemyScript.separation_enabled)
 	set_check("tick", EnemyScript.tick_lod_enabled)
+	set_check("hit", hitboxes_on)
 
 
 func set_fly(on: bool) -> void:
@@ -96,6 +99,13 @@ func set_fly(on: bool) -> void:
 		return
 	if bool(player.get("fly_mode")) != on:
 		player.call("toggle_fly")
+
+
+func set_hitboxes(on: bool) -> void:
+	hitboxes_on = on
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(z) and z.has_method("apply_hitboxes"):
+			z.call("apply_hitboxes", on)
 
 
 func launch(wave: int) -> void:

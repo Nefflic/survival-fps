@@ -257,13 +257,13 @@ func fire() -> void:
 	)
 	query.exclude = [player.get_rid()]
 	query.collide_with_areas = true
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var hit := cast_hit_ray(query)
 
 	if not hit.is_empty():
 		var target := hit["collider"] as Node
 		var hit_part := ""
 		if target != null and target.has_meta("hit_owner"):
-			hit_part = String(target.get_meta("hit_part", ""))
+			hit_part = String(hit.get("hit_part", target.get_meta("hit_part", "")))
 			var owner_ref: Variant = target.get_meta("hit_owner")
 			target = (owner_ref as Node) if is_instance_valid(owner_ref) else null
 		if target != null and target.has_meta("target_hp"):
@@ -954,6 +954,39 @@ func make_burst(
 	return particles
 
 
+func cast_hit_ray(query: PhysicsRayQueryParameters3D) -> Dictionary:
+	var space := get_world_3d().direct_space_state
+	var from: Vector3 = query.from
+	var to: Vector3 = query.to
+	var shot_dir: Vector3 = (to - from).normalized()
+	var excluded: Array[RID] = []
+	excluded.assign(query.exclude)
+	for _attempt in range(12):
+		query.exclude = excluded
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			return hit
+		var collider := hit["collider"] as Node
+		if collider == null or not collider.has_meta("hit_bounds"):
+			return hit
+		var owner_ref: Variant = collider.get_meta("hit_owner")
+		var refined: Dictionary = {}
+		if is_instance_valid(owner_ref) and (owner_ref as Node).has_method("refine_hit"):
+			refined = (owner_ref as Node).call("refine_hit", from, to)
+		if not refined.is_empty():
+			var limb_pos: Vector3 = refined["position"]
+			var check := PhysicsRayQueryParameters3D.create(from, limb_pos - shot_dir * 0.03)
+			check.exclude = excluded
+			var blocker := space.intersect_ray(check)
+			if not blocker.is_empty():
+				return blocker
+			hit["position"] = limb_pos
+			hit["hit_part"] = refined["part"]
+			return hit
+		excluded.append(hit["rid"])
+	return {}
+
+
 func emit_burst(particles: CPUParticles3D, at: Vector3, life: float) -> void:
 	get_tree().current_scene.add_child(particles)
 	particles.add_to_group("impact_fx")
@@ -1211,7 +1244,7 @@ func fire_spread() -> void:
 		var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 100.0)
 		query.exclude = [player.get_rid()]
 		query.collide_with_areas = true
-		var hit := space.intersect_ray(query)
+		var hit := cast_hit_ray(query)
 		if hit.is_empty():
 			continue
 		if impacts == 0:
@@ -1222,7 +1255,7 @@ func fire_spread() -> void:
 		var target := hit["collider"] as Node
 		var hit_part := ""
 		if target != null and target.has_meta("hit_owner"):
-			hit_part = String(target.get_meta("hit_part", ""))
+			hit_part = String(hit.get("hit_part", target.get_meta("hit_part", "")))
 			var owner_ref: Variant = target.get_meta("hit_owner")
 			target = (owner_ref as Node) if is_instance_valid(owner_ref) else null
 		if target == null or not target.has_meta("target_hp"):
