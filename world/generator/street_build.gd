@@ -12,7 +12,7 @@ const WALL_H: float = 4.5
 const COLUMN_MAX: float = 3.5
 const COLUMN_H: float = 6.0
 const COLUMN_COLOR: Color = Color(0.56, 0.55, 0.52)
-const BUILDING_INSET: float = -0.03
+const BUILDING_INSET: float = -0.5
 const TROPE_WIDTH: float = 5.0
 const OPEN_KINDS := ["u", "o", "P", "N"]
 
