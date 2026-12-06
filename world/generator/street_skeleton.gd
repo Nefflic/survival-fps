@@ -625,7 +625,7 @@ func trope_ok(c: Dictionary) -> bool:
         return false
     for side in SIDES:
         var k: String = String(kind.get(g + DIRS[side], ""))
-        if k == "t" or k == "T":
+        if k == "t" or k == "T" or k == "N":
             return false
     return true
 

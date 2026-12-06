@@ -596,3 +596,59 @@ A	world/generator/passage_plan.gd.uid
 M	world/generator/street_build.gd
 ```
  17 files changed, 1242 insertions(+), 33 deletions(-)
+
+## 2026-12-07 00:40 — Сохранение 2026-12-07 00:40
+Изменено:
+```
+A	finger_log.txt
+A	finger_shots/2026-12-06_23-27-11_1.png
+A	finger_shots/2026-12-06_23-27-11_1.png.import
+A	finger_shots/2026-12-06_23-27-11_2.png
+A	finger_shots/2026-12-06_23-27-11_2.png.import
+A	finger_shots/2026-12-06_23-27-11_3.png
+A	finger_shots/2026-12-06_23-27-11_3.png.import
+A	finger_shots/2026-12-06_23-31-50_1.png
+A	finger_shots/2026-12-06_23-31-50_1.png.import
+A	finger_shots/2026-12-06_23-31-50_2.png
+A	finger_shots/2026-12-06_23-31-50_2.png.import
+A	finger_shots/2026-12-06_23-31-50_3.png
+A	finger_shots/2026-12-06_23-31-50_3.png.import
+A	finger_shots/2026-12-06_23-36-17_1.png
+A	finger_shots/2026-12-06_23-36-17_1.png.import
+A	finger_shots/2026-12-06_23-42-51_1.png
+A	finger_shots/2026-12-06_23-42-51_1.png.import
+A	finger_shots/2026-12-06_23-42-51_2.png
+A	finger_shots/2026-12-06_23-42-51_2.png.import
+A	finger_shots/2026-12-06_23-42-51_3.png
+A	finger_shots/2026-12-06_23-42-51_3.png.import
+A	finger_shots/2026-12-06_23-57-33_1.png
+A	finger_shots/2026-12-06_23-57-33_1.png.import
+A	finger_shots/2026-12-07_00-12-45_1.png
+A	finger_shots/2026-12-07_00-12-45_2.png
+A	finger_shots/2026-12-07_00-12-45_3.png
+A	finger_shots/2026-12-07_00-12-45_4.png
+A	finger_shots/2026-12-07_00-17-04_1.png
+A	finger_shots/2026-12-07_00-17-04_2.png
+A	finger_shots/2026-12-07_00-19-21_1.png
+A	finger_shots/2026-12-07_00-19-21_2.png
+A	finger_shots/2026-12-07_00-19-21_3.png
+A	finger_shots/2026-12-07_00-23-46_1.png
+A	finger_shots/2026-12-07_00-23-46_2.png
+A	finger_shots/2026-12-07_00-23-46_3.png
+A	finger_shots/2026-12-07_00-28-47_1.png
+A	finger_shots/2026-12-07_00-28-47_2.png
+A	finger_shots/2026-12-07_00-28-47_3.png
+A	game/debug/finger.gd
+A	game/debug/finger.gd.uid
+M	game/main/main.gd
+A	tools/show_ids.gd
+A	tools/show_ids.gd.uid
+M	world/generator/building_plan.gd
+M	world/generator/facade_decor.gd
+M	world/generator/grid_generator.gd
+M	world/generator/street_build.gd
+M	world/generator/street_skeleton.gd
+A	world/materials/cobble.gdshader
+A	world/materials/cobble.gdshader.uid
+```
+ 50 files changed, 1687 insertions(+), 50 deletions(-)

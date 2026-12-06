@@ -2,7 +2,8 @@ extends RefCounted
 
 const Skeleton = preload("res://world/generator/street_skeleton.gd")
 const HEIGHT_MIN: float = 6.0
-const HEIGHT_MAX: float = 9.0
+const FLOOR_WEIGHTS := [0.25, 0.75]
+const HEIGHT_MAX: float = 12.1
 const HEIGHT_STEP: float = 0.25
 const HEIGHT_MIN_DIFF: float = 0.75
 const PICK_TRIES: int = 40
@@ -87,6 +88,19 @@ func link_neighbors(kind: Dictionary) -> void:
                 touch(a, c + d * 2)
 
 
+static func floors_height(f: int) -> float:
+    return 4.05 + 2.5 * float(f - 1)
+
+
+func pick_floors(rng: RandomNumberGenerator) -> int:
+    var r: float = rng.randf()
+    if r < float(FLOOR_WEIGHTS[0]):
+        return 2
+    if r < float(FLOOR_WEIGHTS[1]):
+        return 3
+    return 4
+
+
 func min_gap(idx: int, height: float) -> float:
     var gap: float = 1000.0
     for nid in neighbors[idx]:
@@ -119,15 +133,19 @@ func assign_looks(rng: RandomNumberGenerator) -> void:
         var b: Dictionary = buildings[i]
         var best_h: float = HEIGHT_MIN
         var best_gap: float = -1.0
+        var best_f: int = 3
         for t in range(PICK_TRIES):
-            var h: float = snappedf(rng.randf_range(HEIGHT_MIN, HEIGHT_MAX), HEIGHT_STEP)
+            var fl: int = pick_floors(rng)
+            var h: float = floors_height(fl) + snappedf(rng.randf_range(-0.4, 0.4), HEIGHT_STEP)
             var gap: float = min_gap(i, h)
             if gap >= HEIGHT_MIN_DIFF:
                 best_h = h
+                best_f = fl
                 break
             if gap > best_gap:
                 best_gap = gap
                 best_h = h
+                best_f = fl
         var free: Array = []
         for p in range(PALETTE.size()):
             if palette_free(i, p):
@@ -137,6 +155,7 @@ func assign_looks(rng: RandomNumberGenerator) -> void:
                 free.append(p)
         var pal: int = int(free[rng.randi_range(0, free.size() - 1)])
         b["height"] = best_h
+        b["floors"] = best_f
         b["palette"] = pal
         b["color"] = PALETTE[pal]
         b["done"] = true

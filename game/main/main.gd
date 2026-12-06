@@ -1,5 +1,7 @@
 extends Node3D
 
+var forced_seed: int = 0
+
 const PlayerScript = preload("res://entities/player/player.gd")
 const MapGenerator = preload("res://world/generator/map_generator.gd")
 const GridGenerator = preload("res://world/generator/grid_generator.gd")
@@ -106,7 +108,12 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--test") and not Engine.has_meta("test_mode"):
 		Engine.set_meta("test_mode", true)
 		Engine.set_meta("skip_menu", true)
-	build_map(int(Engine.get_meta("map_seed", 0)))
+	var req_seed: int = int(Engine.get_meta("map_seed", 0))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--seed="):
+			req_seed = a.substr(7).to_int()
+	forced_seed = req_seed
+	build_map(req_seed)
 	var minimap := CanvasLayer.new()
 	minimap.name = "Minimap"
 	minimap.set_script(preload("res://game/ui/minimap.gd"))
@@ -162,7 +169,7 @@ func build_map(requested_seed: int) -> void:
 
 
 func regenerate_map() -> void:
-	build_map(0)
+	build_map(forced_seed)
 	var minimap_node := get_node_or_null("Minimap")
 	if minimap_node != null:
 		minimap_node.set("generator", generator)
@@ -290,20 +297,71 @@ func build_square() -> void:
 	)
 
 
+var cobble_mat: ShaderMaterial
+
+
 func setup_lighting() -> void:
+	add_child(preload("res://game/debug/finger.gd").new())
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -30, 0)
-	sun.light_energy = 1.1
+	sun.rotation_degrees = Vector3(-38, -35, 0)
+	sun.light_color = Color(1.0, 0.82, 0.62)
+	sun.light_energy = 1.2
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 90.0
 	add_child(sun)
 
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.10, 0.17, 0.34)
+	sky_mat.sky_horizon_color = Color(0.82, 0.56, 0.42)
+	sky_mat.ground_horizon_color = Color(0.55, 0.42, 0.36)
+	sky_mat.ground_bottom_color = Color(0.12, 0.11, 0.12)
+	sky_mat.sky_curve = 0.18
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.7
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.62, 0.5, 0.45)
+	env.fog_density = 0.006
+	env.ssao_enabled = true
+	env.glow_enabled = true
+
 	var world := WorldEnvironment.new()
-	world.environment = Environment.new()
-	world.environment.background_mode = Environment.BG_COLOR
-	world.environment.background_color = Color(0.24, 0.34, 0.45)
-	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	world.environment.ambient_light_color = Color(0.8, 0.85, 0.95)
-	world.environment.ambient_light_energy = 0.65
+	world.environment = env
 	add_child(world)
+
+	cobble_mat = ShaderMaterial.new()
+	cobble_mat.shader = load("res://world/materials/cobble.gdshader")
+	if not get_tree().node_added.is_connected(on_node_added):
+		get_tree().node_added.connect(on_node_added)
+	apply_cobble(self)
+
+
+func on_node_added(node: Node) -> void:
+	if node is MeshInstance3D:
+		try_cobble(node)
+
+
+func apply_cobble(node: Node) -> void:
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			try_cobble(child)
+		apply_cobble(child)
+
+
+func try_cobble(mi: MeshInstance3D) -> void:
+	var p: Node = mi.get_parent()
+	while p != null:
+		var nm := String(p.name)
+		if nm == "Floor" or nm.begins_with("Floor_"):
+			mi.material_override = cobble_mat
+			return
+		p = p.get_parent()
 
 
 func create_player() -> void:
@@ -392,6 +450,9 @@ func load_room_model() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.keycode == KEY_F9:
+		debug_probe()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_F2:
 			toggle_map_debug()
@@ -447,3 +508,47 @@ func build_map_markers() -> void:
 func toggle_map_debug() -> void:
 	for node in map_debug_nodes:
 		node.visible = not node.visible
+
+
+func debug_probe() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var from: Vector3 = cam.global_position
+	var to: Vector3 = from - cam.global_transform.basis.z * 30.0
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	print("PROBE ---- t=", Time.get_ticks_msec())
+	print("PROBE from=", from, " dir=", -cam.global_transform.basis.z)
+	if hit.is_empty():
+		print("PROBE: коллизии на луче нет")
+		return
+	var pt: Vector3 = hit["position"]
+	print("PROBE collider=", (hit["collider"] as Node).get_path(), " point=", pt, " normal=", hit["normal"])
+	probe_meshes(get_tree().root, pt)
+
+
+func probe_meshes(node: Node, pt: Vector3) -> void:
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node
+		if mi.is_visible_in_tree() and mi.mesh != null:
+			var bb: AABB = mi.global_transform * mi.mesh.get_aabb()
+			if bb.grow(0.06).has_point(pt):
+				print("PROBE MESH ", mi.get_path(), " cls=", mi.mesh.get_class(), " aabb=", bb)
+	if node is MultiMeshInstance3D:
+		var mm: MultiMeshInstance3D = node
+		if mm.is_visible_in_tree() and mm.multimesh != null and mm.multimesh.mesh != null:
+			var mab: AABB = mm.multimesh.mesh.get_aabb()
+			var found := 0
+			for i in range(mm.multimesh.instance_count):
+				var xf: Transform3D = mm.global_transform * mm.multimesh.get_instance_transform(i)
+				var ib: AABB = xf * mab
+				if ib.grow(0.06).has_point(pt):
+					found += 1
+					if found <= 6:
+						var ic: Variant = "-"
+						if mm.multimesh.use_colors:
+							ic = mm.multimesh.get_instance_color(i)
+						print("PROBE MULTI ", mm.get_path(), " #", i, " aabb=", ib, " col=", ic)
+	for ch in node.get_children():
+		probe_meshes(ch, pt)

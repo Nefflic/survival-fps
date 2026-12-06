@@ -1091,11 +1091,12 @@ func build_walls() -> void:
                 yaw = atan2(-(b.y - a.y), b.x - a.x)
             var wall_body := make_box(center + Vector3(mid.x, y, mid.y), size, wall_color, yaw)
             if street_mode and StreetBuild.is_open_street(self, c):
-                var nbc := c + Vector2i(roundi(n.x), roundi(n.y))
+                var nbc := c + Vector2i(roundi(n.x), -roundi(n.y))
                 var ng: String = StreetBuild.glyph_of(self, nbc)
                 if StreetBuild.is_narrow(self, nbc) or ng in ["U", "T", "У", "Т"] or not skind.has(nbc):
                     wall_body.get_child(0).visible = false
             if street_mode and StreetBuild.is_narrow(self, c):
+                wall_body.get_child(0).visible = false
                 for sd in SIDES:
                     var sv := Vector2(DIRS[sd])
                     if StreetBuild.is_open_street(self, c + DIRS[sd]) and minf(a.dot(sv), b.dot(sv)) > CELL * 0.5 - 1.5:
@@ -1104,6 +1105,41 @@ func build_walls() -> void:
                     wall_body.get_child(0).visible = false
                 if street_mode and String(skind.get(c, "")) == "T":
                     wall_body.get_child(0).visible = false
+            if wall_body.get_child(0).visible:
+                add_deco_wall(wall_body, size)
+
+
+func add_deco_wall(body: Node3D, size: Vector3) -> void:
+    print("DECO wall ", body.name)
+    body.get_child(0).visible = false
+    var thin_x: bool = size.x < size.z
+    var thick := Vector3(size.x, size.y, size.z)
+    var cap := Vector3(size.x, 0.25, size.z)
+    if thin_x:
+        thick.x = 0.5
+        cap.x = 0.7
+    else:
+        thick.z = 0.5
+        cap.z = 0.7
+    var brick := StandardMaterial3D.new()
+    brick.albedo_color = Color(0.52, 0.27, 0.20)
+    brick.roughness = 0.95
+    var cap_mat := StandardMaterial3D.new()
+    cap_mat.albedo_color = Color(0.30, 0.20, 0.16)
+    cap_mat.roughness = 0.9
+    var bm := BoxMesh.new()
+    bm.size = thick
+    var wall_mi := MeshInstance3D.new()
+    wall_mi.mesh = bm
+    wall_mi.material_override = brick
+    body.add_child(wall_mi)
+    var cm := BoxMesh.new()
+    cm.size = cap
+    var cap_mi := MeshInstance3D.new()
+    cap_mi.mesh = cm
+    cap_mi.material_override = cap_mat
+    cap_mi.position = Vector3(0.0, size.y * 0.5 + 0.125, 0.0)
+    body.add_child(cap_mi)
 
 
 func join_goals() -> void:

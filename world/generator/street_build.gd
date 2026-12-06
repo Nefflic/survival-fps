@@ -12,7 +12,7 @@ const WALL_H: float = 4.5
 const COLUMN_MAX: float = 3.5
 const COLUMN_H: float = 6.0
 const COLUMN_COLOR: Color = Color(0.56, 0.55, 0.52)
-const BUILDING_INSET: float = -0.5
+const BUILDING_INSET: float = -0.2
 const TROPE_WIDTH: float = 5.0
 const OPEN_KINDS := ["u", "o", "P", "N"]
 
@@ -20,6 +20,7 @@ const OPEN_KINDS := ["u", "o", "P", "N"]
 static func build_street_skeleton(g) -> bool:
     var sk = Skeleton.new()
     var skeleton_seed: int = int(g.rng.randi() % 2147483646) + 1
+    print("SKELETON_SEED ", skeleton_seed)
     if not sk.generate(skeleton_seed):
         return false
     g.skeleton = sk
@@ -432,6 +433,73 @@ static func owner_for_dir(g, c: Vector2i, nrm: Vector2) -> Vector2i:
     return first
 
 
+static func corner_diag_owner(g, c: Vector2i, piece: PackedVector2Array) -> Vector2i:
+    for v in piece:
+        if absf(absf(v.x) - 6.0) < 0.03 and absf(absf(v.y) - 6.0) < 0.03:
+            var d: Vector2i = c + Vector2i(1 if v.x > 0.0 else -1, -1 if v.y > 0.0 else 1)
+            if has_building(g, d):
+                return d
+    return Vector2i(-1000, -1000)
+
+
+static func owner_for_seg(g, geo, c: Vector2i, a: Vector2, b: Vector2, nrm: Vector2) -> Vector2i:
+    var side: String = "E" if nrm.x > 0.0 else "W"
+    if absf(nrm.y) > absf(nrm.x):
+        side = "S" if nrm.y > 0.0 else "N"
+    var first: Vector2i = c + g.DIRS[side]
+    if has_building(g, first):
+        return first
+    var mid: Vector2 = (a + b) * 0.5
+    var best_po := Vector2i(-1000, -1000)
+    var best_d: float = 0.4
+    for piece in geo.facade_pieces(c):
+        var pc: PackedVector2Array = piece
+        var dmin: float = INF
+        for i in range(pc.size()):
+            var q: Vector2 = Geometry2D.get_closest_point_to_segment(mid, pc[i], pc[(i + 1) % pc.size()])
+            dmin = minf(dmin, mid.distance_to(q))
+        if dmin < best_d:
+            var po: Vector2i = piece_owner_near(g, c, pc, mid)
+            if has_building(g, po):
+                best_d = dmin
+                best_po = po
+    if best_po.x > -100:
+        return best_po
+    print("NOOWNER_SEG ", c, " ", g.skind.get(c, ""), " side=", side, " neighbor=", first, " ", g.skind.get(first, ""))
+    return owner_for_dir(g, c, nrm)
+
+
+static func piece_owner_near(g, c: Vector2i, piece: PackedVector2Array, mid: Vector2) -> Vector2i:
+    var best := Vector2i(-1000, -1000)
+    var best_d: float = INF
+    var cnt: int = piece.size()
+    for i in range(cnt):
+        var a: Vector2 = piece[i]
+        var b: Vector2 = piece[(i + 1) % cnt]
+        var side: String = ""
+        if absf(a.y + 6.0) < 0.03 and absf(b.y + 6.0) < 0.03:
+            side = "N"
+        elif absf(a.y - 6.0) < 0.03 and absf(b.y - 6.0) < 0.03:
+            side = "S"
+        elif absf(a.x - 6.0) < 0.03 and absf(b.x - 6.0) < 0.03:
+            side = "E"
+        elif absf(a.x + 6.0) < 0.03 and absf(b.x + 6.0) < 0.03:
+            side = "W"
+        if side == "":
+            continue
+        var nb: Vector2i = c + g.DIRS[side]
+        if not has_building(g, nb):
+            continue
+        var q: Vector2 = Geometry2D.get_closest_point_to_segment(mid, a, b)
+        var d: float = mid.distance_to(q)
+        if d < best_d:
+            best_d = d
+            best = nb
+    if best.x > -100:
+        return best
+    return piece_owner(g, c, piece)
+
+
 static func piece_owner(g, c: Vector2i, piece: PackedVector2Array) -> Vector2i:
     var sums := {"N": 0.0, "E": 0.0, "S": 0.0, "W": 0.0}
     var cnt: int = piece.size()
@@ -454,6 +522,17 @@ static func piece_owner(g, c: Vector2i, piece: PackedVector2Array) -> Vector2i:
         if has_building(g, nb) and float(sums[side]) > best_v:
             best_v = float(sums[side])
             best_side = side
+    var bcount: int = 0
+    for sd in ["N", "E", "S", "W"]:
+        if has_building(g, c + g.DIRS[sd]) and float(sums[sd]) > 0.03:
+            bcount += 1
+    if bcount >= 2:
+        print("MULTIPIECE ", c, " ", g.skind.get(c, ""), " sums=", sums, " poly=", piece)
+    if best_side != "" and best_v >= 0.03:
+        return c + g.DIRS[best_side]
+    var diag: Vector2i = corner_diag_owner(g, c, piece)
+    if diag.x > -100:
+        return diag
     if best_side == "":
         return c
     return c + g.DIRS[best_side]
@@ -596,7 +675,7 @@ static func build_u_visuals_geo(g) -> void:
             var nrm: Vector2 = seg[2]
             if column_hit(g, c, (a + b) * 0.5):
                 continue
-            var owner_cell: Vector2i = owner_for_dir(g, c, nrm)
+            var owner_cell: Vector2i = owner_for_seg(g, geo, c, a, b, nrm)
             var look2: Dictionary = building_look(g, owner_cell)
             var mid: Vector2 = (a + b) * 0.5
             var fn: Vector2 = -nrm
@@ -628,6 +707,7 @@ static func build_u_visuals_geo(g) -> void:
                     continue
             var mid2: Vector2 = (a2 + b2) * 0.5
             var face_h: float = support_height(g, geo, c, a2, b2, fn, float(look2["height"]))
+            print("FACEU ", snappedf(base.x + mid2.x, 0.01), " ", snappedf(base.z + mid2.y, 0.01), " c=", c, " ", g.skind.get(c, ""), " owner=", owner_cell, " nrm=", nrm, " fn=", fn)
             decor.add_face(base + Vector3(mid2.x, 0.0, mid2.y), Vector3(fn.x, 0.0, fn.y), a2.distance_to(b2), face_h, building_id_of(g, owner_cell), look2["color"])
     for tr in g.skeleton.tropes:
         if not bool(tr["closed"]):
@@ -641,6 +721,46 @@ static func build_u_visuals_geo(g) -> void:
             roof_h = minf(roof_h, float(lk["height"]))
         if roof_h > WALL_H + 0.2:
             add_prism(g, g.cell_world(cell), geo.walkable(cell), WALL_H, roof_h, look3["color"])
+
+
+static func build_trope_end_faces(g) -> void:
+    var decor = g.get_meta("facade_decor", null)
+    var geo = g.get_meta("passage_geo", null)
+    if decor == null or geo == null:
+        return
+    for key in g.skind.keys():
+        var c: Vector2i = key
+        if not is_narrow(g, c):
+            continue
+        var cols: Array = column_pieces(g, c)
+        for side in ["N", "E", "S", "W"]:
+            var nb: Vector2i = c + g.DIRS[side]
+            if not g.skind.has(nb) or not is_open_street(g, nb):
+                continue
+            if not border_edge_blocked(g, c, side):
+                continue
+            var dir: Vector3 = SIDE_VEC[side]
+            var dvec := Vector2(dir.x, dir.z)
+            var best_h: float = -1.0
+            var best_cell: Vector2i = c
+            for piece in geo.facade_pieces(c):
+                var pc: PackedVector2Array = piece
+                if cols.has(pc):
+                    continue
+                var touches: bool = false
+                for v in pc:
+                    if Vector2(v).dot(dvec) > CELL * 0.5 - 0.05:
+                        touches = true
+                if not touches:
+                    continue
+                var oc: Vector2i = piece_owner(g, c, pc)
+                var lk: Dictionary = building_look(g, oc)
+                if float(lk["height"]) > best_h:
+                    best_h = float(lk["height"])
+                    best_cell = oc
+            var look: Dictionary = building_look(g, best_cell)
+            decor.add_face(g.cell_world(c) + dir * (CELL * 0.5), dir, CELL - 0.08, float(look["height"]), building_id_of(g, best_cell), look["color"])
+            print("TRFACE ", c, " ", side, " h=", look["height"], " owner=", best_cell)
 
 
 static func add_visual_box(g, at: Vector3, size: Vector3, color: Color) -> void:
@@ -666,6 +786,7 @@ static func build_trope_visuals(g) -> void:
     build_u_visuals(g)
     build_building_visuals(g)
     build_border_facades(g)
+    build_trope_end_faces(g)
     decor.flush(g.root)
     flush_prisms(g)
     dbg_floating(g)
