@@ -1093,7 +1093,7 @@ func build_walls() -> void:
             if street_mode and StreetBuild.is_open_street(self, c):
                 var nbc := c + Vector2i(roundi(n.x), roundi(n.y))
                 var ng: String = StreetBuild.glyph_of(self, nbc)
-                if StreetBuild.is_narrow(self, nbc) or ng in ["U", "T", "У", "Т"]:
+                if StreetBuild.is_narrow(self, nbc) or ng in ["U", "T", "У", "Т"] or not skind.has(nbc):
                     wall_body.get_child(0).visible = false
             if street_mode and StreetBuild.is_narrow(self, c):
                 for sd in SIDES:
@@ -1101,6 +1101,8 @@ func build_walls() -> void:
                     if StreetBuild.is_open_street(self, c + DIRS[sd]) and minf(a.dot(sv), b.dot(sv)) > CELL * 0.5 - 1.5:
                         wall_body.get_child(0).visible = false
                 if street_mode and StreetBuild.is_narrow(self, c) and StreetBuild.column_hit(self, c, (a + b) * 0.5):
+                    wall_body.get_child(0).visible = false
+                if street_mode and String(skind.get(c, "")) == "T":
                     wall_body.get_child(0).visible = false
 
 

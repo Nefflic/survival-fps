@@ -55,6 +55,8 @@ static func is_open_street(g, c: Vector2i) -> bool:
 static func skip_wall(g, c: Vector2i, n: Vector2i) -> bool:
     if is_open_street(g, c) and is_open_street(g, n):
         return true
+    if is_open_street(g, c) and is_narrow(g, n):
+        return true
     return String(g.skind.get(c, "")) == "N" and String(g.skind.get(n, "")) == "C"
 
 
@@ -339,7 +341,7 @@ static func build_building_visuals(g) -> void:
             if has_building(g, nb):
                 continue
             var nb_kind: String = String(g.skind.get(nb, ""))
-            if nb_kind == "u" or nb_kind == "t":
+            if nb_kind == "u" or nb_kind == "t" or nb_kind == "T":
                 continue
             match side:
                 "N":
@@ -410,7 +412,7 @@ static func decorate_building_cell(g, c: Vector2i, height: float, color: Color) 
         if has_building(g, nb):
             continue
         var nb_kind: String = String(g.skind.get(nb, ""))
-        if nb_kind == "u" or nb_kind == "t":
+        if nb_kind == "u" or nb_kind == "t" or nb_kind == "T":
             continue
         var dir: Vector3 = SIDE_VEC[side]
         decor.add_face(base + dir * (CELL * 0.5 - BUILDING_INSET), dir, CELL, height, bid, color)
@@ -458,6 +460,7 @@ static func piece_owner(g, c: Vector2i, piece: PackedVector2Array) -> Vector2i:
 
 
 static func add_prism(g, base: Vector3, poly: PackedVector2Array, y0: float, y1: float, color: Color) -> void:
+    dbg_rec_prism(g, base, poly, y0, y1)
     var tris: PackedInt32Array = Geometry2D.triangulate_polygon(poly)
     if tris.is_empty():
         return
@@ -522,6 +525,53 @@ static func flush_prisms(g) -> void:
     g.set_meta("prism_batches", {})
 
 
+static func trim_face(pieces: Array, a: Vector2, b: Vector2, fn: Vector2) -> Array:
+    var length: float = a.distance_to(b)
+    if length < 0.6:
+        return [a, b]
+    var off: Vector2 = -fn * 0.15
+    var steps: int = maxi(int(ceil(length / 0.1)), 1)
+    var ok: Array = []
+    for i in range(steps + 1):
+        var pt: Vector2 = a.lerp(b, float(i) / float(steps)) + off
+        var inside: bool = false
+        for pc in pieces:
+            if Geometry2D.is_point_in_polygon(pt, pc):
+                inside = true
+                break
+        ok.append(inside)
+    var m: int = int(steps * 0.5)
+    if not ok[m]:
+        return [a, b]
+    var lo: int = m
+    while lo > 0 and ok[lo - 1]:
+        lo -= 1
+    var hi: int = m
+    while hi < steps and ok[hi + 1]:
+        hi += 1
+    if lo == 0 and hi == steps:
+        return [a, b]
+    return [a.lerp(b, float(lo) / float(steps)), a.lerp(b, float(hi) / float(steps))]
+
+
+static func support_height(g, geo, c: Vector2i, a: Vector2, b: Vector2, fn: Vector2, default_h: float) -> float:
+    var pt: Vector2 = (a + b) * 0.5 - fn * 0.15
+    for piece in geo.facade_pieces(c):
+        var pc: PackedVector2Array = piece
+        if Geometry2D.is_point_in_polygon(pt, pc):
+            var lk: Dictionary = building_look(g, piece_owner(g, c, pc))
+            return minf(default_h, float(lk["height"]))
+    var bn: Vector2 = -fn
+    var sd: String = "E" if bn.x > 0.0 else "W"
+    if absf(bn.y) > absf(bn.x):
+        sd = "S" if bn.y > 0.0 else "N"
+    var nb: Vector2i = c + g.DIRS[sd]
+    if g.skind.has(nb) and not is_narrow(g, nb):
+        var lk2: Dictionary = building_look(g, nb)
+        return minf(default_h, float(lk2["height"]))
+    return default_h
+
+
 static func build_u_visuals_geo(g) -> void:
     var geo = g.get_meta("passage_geo", null)
     var decor = g.get_meta("facade_decor", null)
@@ -549,16 +599,52 @@ static func build_u_visuals_geo(g) -> void:
             var owner_cell: Vector2i = owner_for_dir(g, c, nrm)
             var look2: Dictionary = building_look(g, owner_cell)
             var mid: Vector2 = (a + b) * 0.5
-            decor.add_face(base + Vector3(mid.x, 0.0, mid.y), Vector3(-nrm.x, 0.0, -nrm.y), a.distance_to(b), float(look2["height"]), building_id_of(g, owner_cell), look2["color"])
+            var fn: Vector2 = -nrm
+            var qp: Vector2 = mid + fn * 0.2
+            var sd: String = "E" if nrm.x > 0.0 else "W"
+            if absf(nrm.y) > absf(nrm.x):
+                sd = "S" if nrm.y > 0.0 else "N"
+            if absf(qp.x) < CELL * 0.5 - 0.01 and absf(qp.y) < CELL * 0.5 - 0.01 and not Geometry2D.is_point_in_polygon(qp, geo.walkable(c)) and not has_building(g, c + g.DIRS[sd]):
+                fn = nrm
+            var span: Array = trim_face(geo.facade_pieces(c), a, b, fn)
+            var a2: Vector2 = span[0]
+            var b2: Vector2 = span[1]
+            var blocked: int = 0
+            for tt in [0.17, 0.5, 0.83]:
+                var tt_f: float = tt
+                var sp: Vector2 = a2.lerp(b2, tt_f) + fn * 0.25
+                if absf(sp.x) < CELL * 0.5 - 0.01 and absf(sp.y) < CELL * 0.5 - 0.01 and not Geometry2D.is_point_in_polygon(sp, geo.walkable(c)):
+                    blocked += 1
+            if blocked >= 2:
+                continue
+            var bn2: Vector2 = -fn
+            var mid_e: Vector2 = (a2 + b2) * 0.5
+            if mid_e.dot(bn2) > CELL * 0.5 - 0.1:
+                var sd2: String = "E" if bn2.x > 0.0 else "W"
+                if absf(bn2.y) > absf(bn2.x):
+                    sd2 = "S" if bn2.y > 0.0 else "N"
+                var nb2: Vector2i = c + g.DIRS[sd2]
+                if g.skind.has(nb2) and not is_open_street(g, nb2) and not has_building(g, nb2):
+                    continue
+            var mid2: Vector2 = (a2 + b2) * 0.5
+            var face_h: float = support_height(g, geo, c, a2, b2, fn, float(look2["height"]))
+            decor.add_face(base + Vector3(mid2.x, 0.0, mid2.y), Vector3(fn.x, 0.0, fn.y), a2.distance_to(b2), face_h, building_id_of(g, owner_cell), look2["color"])
     for tr in g.skeleton.tropes:
         if not bool(tr["closed"]):
             continue
         var cell: Vector2i = tr["cell"]
         var look3: Dictionary = building_look(g, cell)
-        add_prism(g, g.cell_world(cell), geo.walkable(cell), WALL_H, float(look3["height"]), look3["color"])
+        var roof_h: float = float(look3["height"])
+        for piece in geo.facade_pieces(cell):
+            var pcp: PackedVector2Array = piece
+            var lk: Dictionary = building_look(g, piece_owner(g, cell, pcp))
+            roof_h = minf(roof_h, float(lk["height"]))
+        if roof_h > WALL_H + 0.2:
+            add_prism(g, g.cell_world(cell), geo.walkable(cell), WALL_H, roof_h, look3["color"])
 
 
 static func add_visual_box(g, at: Vector3, size: Vector3, color: Color) -> void:
+    dbg_rec_box(g, at, size)
     var visual := MeshInstance3D.new()
     var mesh := BoxMesh.new()
     mesh.size = size
@@ -575,11 +661,14 @@ static func build_trope_visuals(g) -> void:
         return
     var decor = FacadeDecor.new()
     g.set_meta("facade_decor", decor)
+    g.set_meta("dbg_geo", [])
     g.set_meta("prism_batches", {})
     build_u_visuals(g)
     build_building_visuals(g)
+    build_border_facades(g)
     decor.flush(g.root)
     flush_prisms(g)
+    dbg_floating(g)
     for t in g.skeleton.tropes:
         if not bool(t["closed"]) or g.has_meta("passage_geo"):
             continue
@@ -636,3 +725,215 @@ static func column_hit(g, c: Vector2i, mid: Vector2) -> bool:
             if Geometry2D.is_point_in_polygon(mid, gp):
                 return true
     return false
+
+
+static func border_edge_blocked(g, c: Vector2i, side: String) -> bool:
+    if not is_narrow(g, c):
+        return false
+    var geo = g.get_meta("passage_geo", null)
+    if geo == null:
+        return false
+    var d: Vector3 = SIDE_VEC[side]
+    var wp = geo.walkable(c)
+    for lat in [-4.0, 0.0, 4.0]:
+        var lat_f: float = lat
+        var q: Vector2 = Vector2(d.x, d.z) * (CELL * 0.5 - 0.25) + Vector2(-d.z, d.x) * lat_f
+        if Geometry2D.is_point_in_polygon(q, wp):
+            return false
+    return true
+
+
+static func build_border_facades(g) -> void:
+    var decor = g.get_meta("facade_decor", null)
+    var plan = g.get_meta("building_plan", null)
+    if decor == null or plan == null or plan.buildings.is_empty():
+        return
+    for key in g.skind.keys():
+        var c: Vector2i = key
+        if not is_open_street(g, c):
+            continue
+        for side in ["N", "E", "S", "W"]:
+            var nb: Vector2i = c + g.DIRS[side]
+            if g.skind.has(nb) or has_building(g, nb):
+                continue
+            var idx: int = absi(hash([c.x, c.y, side])) % plan.buildings.size()
+            var look: Dictionary = plan.buildings[idx]
+            var height: float = float(look["height"])
+            var color: Color = look["color"]
+            var dir: Vector3 = SIDE_VEC[side]
+            var depth: float = 3.0
+            var face_at: Vector3 = g.cell_world(c) + dir * (CELL * 0.5 + BUILDING_INSET)
+            var center: Vector3 = face_at + dir * (depth * 0.5) + Vector3(0.0, height * 0.5, 0.0)
+            var size := Vector3(CELL, height, depth)
+            if side == "E" or side == "W":
+                size = Vector3(depth, height, CELL)
+            add_visual_box(g, center, size, color)
+            if not border_edge_blocked(g, c, side):
+                decor.add_face(face_at, -dir, CELL, height, idx, color)
+
+
+static func dbg_who() -> String:
+    var st: Array = get_stack()
+    if st.size() > 3:
+        return "%s:%d" % [st[3]["function"], st[3]["line"]]
+    return "?"
+
+
+static func dbg_push(g, kind: String, lo: Vector3, hi: Vector3, who: String, poly = null) -> void:
+    if not g.has_meta("dbg_geo"):
+        return
+    var arr: Array = g.get_meta("dbg_geo")
+    var d := {"k": kind, "lo": lo, "hi": hi, "who": who}
+    if poly != null:
+        d["poly"] = poly
+    arr.append(d)
+
+
+static func dbg_rec_box(g, at: Vector3, size: Vector3) -> void:
+    dbg_push(g, "box", at - size * 0.5, at + size * 0.5, dbg_who())
+
+
+static func dbg_rec_prism(g, base: Vector3, poly, y0, y1) -> void:
+    var lox: float = INF
+    var loy: float = INF
+    var hix: float = -INF
+    var hiy: float = -INF
+    var wp := PackedVector2Array()
+    for p in poly:
+        lox = minf(lox, p.x)
+        loy = minf(loy, p.y)
+        hix = maxf(hix, p.x)
+        hiy = maxf(hiy, p.y)
+        wp.append(Vector2(base.x + p.x, base.z + p.y))
+    dbg_push(g, "prism", Vector3(base.x + lox, base.y + float(y0), base.z + loy), Vector3(base.x + hix, base.y + float(y1), base.z + hiy), dbg_who(), wp)
+
+
+static func dbg_solid_at(recs: Array, p: Vector3) -> bool:
+    for r in recs:
+        var lo: Vector3 = r["lo"]
+        var hi: Vector3 = r["hi"]
+        if p.y < lo.y - 0.05 or p.y > hi.y + 0.05:
+            continue
+        if r.has("poly"):
+            if Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), r["poly"]):
+                return true
+        elif p.x >= lo.x - 0.05 and p.x <= hi.x + 0.05 and p.z >= lo.z - 0.05 and p.z <= hi.z + 0.05:
+            return true
+    return false
+
+
+static func dbg_near(recs: Array, p: Vector3) -> String:
+    var best: float = INF
+    var bs: String = "нет"
+    for r in recs:
+        var lo: Vector3 = r["lo"]
+        var hi: Vector3 = r["hi"]
+        var dx: float = maxf(maxf(lo.x - p.x, 0.0), p.x - hi.x)
+        var dy: float = maxf(maxf(lo.y - p.y, 0.0), p.y - hi.y)
+        var dz: float = maxf(maxf(lo.z - p.z, 0.0), p.z - hi.z)
+        var d: float = sqrt(dx * dx + dy * dy + dz * dz)
+        if d < best:
+            best = d
+            bs = "%s x[%.2f..%.2f] z[%.2f..%.2f] y[%.1f..%.1f] d=%.2f" % [r["k"], lo.x, hi.x, lo.z, hi.z, lo.y, hi.y, d]
+    return bs
+
+
+static func dbg_floating(g) -> void:
+    if not g.has_meta("dbg_geo"):
+        return
+    var recs: Array = g.get_meta("dbg_geo")
+    var decor = g.get_meta("facade_decor", null)
+    var bad_obj: int = 0
+    var bad_face: int = 0
+    var bad_hidden: int = 0
+    for i in range(recs.size()):
+        var r: Dictionary = recs[i]
+        var lo: Vector3 = r["lo"]
+        var hi: Vector3 = r["hi"]
+        if lo.y < 0.05:
+            continue
+        var touched: bool = false
+        for j in range(recs.size()):
+            if j == i:
+                continue
+            var q: Dictionary = recs[j]
+            var ql: Vector3 = q["lo"]
+            var qh: Vector3 = q["hi"]
+            if hi.x + 0.12 < ql.x or lo.x - 0.12 > qh.x or hi.y + 0.12 < ql.y or lo.y - 0.12 > qh.y or hi.z + 0.12 < ql.z or lo.z - 0.12 > qh.z:
+                continue
+            touched = true
+            break
+        if not touched:
+            bad_obj += 1
+            if bad_obj <= 60:
+                print("TDBG-FLOAT объект %s %s x[%.1f..%.1f] z[%.1f..%.1f] y[%.1f..%.1f]" % [r["k"], r["who"], lo.x, hi.x, lo.z, hi.z, lo.y, hi.y])
+    if decor != null:
+        for e in decor.dbg_faces:
+            var o: Vector3 = e["o"]
+            var n: Vector3 = e["n"]
+            var w: float = float(e["w"])
+            var h: float = float(e["h"])
+            var t := Vector3(n.z, 0.0, -n.x)
+            var lats: Array = [0.0]
+            if w > 2.0:
+                lats = [-w * 0.5 + 0.4, 0.0, w * 0.5 - 0.4]
+            var miss: Array = []
+            var total: int = 0
+            for lat in lats:
+                for yy in [1.0, minf(h - 1.0, 3.5)]:
+                    total += 1
+                    var pt: Vector3 = o + t * float(lat) - n * 0.15 + Vector3(0.0, float(yy), 0.0)
+                    if not dbg_solid_at(recs, pt):
+                        miss.append([float(lat), pt])
+            var hid: int = 0
+            for lat2 in lats:
+                var fp: Vector3 = o + t * float(lat2) + n * 0.25 + Vector3(0.0, minf(h * 0.5, 2.0), 0.0)
+                if dbg_solid_at(recs, fp):
+                    hid += 1
+            if hid > 0:
+                bad_hidden += 1
+                if bad_hidden <= 60:
+                    var cc: Vector3 = o - n * 3.0
+                    var cd: Vector3 = o + n * 3.0
+                    print("TDBG-HIDDEN грань %s o=(%.2f,%.2f) n=(%.0f,%.0f) w=%.1f h=%.1f закрыта %d/%d | клетка-n=(%d,%d) клетка+n=(%d,%d)" % [e["who"], o.x, o.z, n.x, n.z, w, h, hid, lats.size(), roundi(cc.x / 12.0) + 4, -roundi(cc.z / 12.0), roundi(cd.x / 12.0) + 4, -roundi(cd.z / 12.0)])
+            if miss.size() > 0:
+                bad_face += 1
+                if bad_face <= 40:
+                    var p0: Vector3 = miss[0][1]
+                    var ca: Vector3 = o + n * 3.0
+                    var cb: Vector3 = o - n * 3.0
+                    print("TDBG-FLOAT грань %s o=(%.2f,%.2f) n=(%.0f,%.0f) w=%.1f h=%.1f промах %d/%d lat=%.1f pt=(%.2f,%.2f,y%.1f) | клетка+n=(%d,%d) клетка-n=(%d,%d)" % [e["who"], o.x, o.z, n.x, n.z, w, h, miss.size(), total, float(miss[0][0]), p0.x, p0.z, p0.y, roundi(ca.x / 12.0) + 4, -roundi(ca.z / 12.0), roundi(cb.x / 12.0) + 4, -roundi(cb.z / 12.0)])
+                    print("TDBG-FLOAT   ближайшая опора: " + dbg_near(recs, p0))
+    print("TDBG-FLOAT итого: объектов %d, граней %d (записей %d)" % [bad_obj, bad_face, recs.size()])
+    print("TDBG-HIDDEN итого: %d" % bad_hidden)
+
+static func dbg_dump_tropes(g) -> void:
+    if g.skeleton == null or not g.has_meta("dbg_geo"):
+        return
+    var geo = g.get_meta("passage_geo", null)
+    var recs: Array = g.get_meta("dbg_geo")
+    var decor = g.get_meta("facade_decor", null)
+    for tr in g.skeleton.tropes:
+        if not bool(tr["closed"]):
+            continue
+        var cell: Vector2i = tr["cell"]
+        var base: Vector3 = g.cell_world(cell)
+        var nbs: String = ""
+        for sd in ["N", "E", "S", "W"]:
+            nbs += "%s=%s " % [sd, String(g.skind.get(cell + g.DIRS[sd], "-"))]
+        print("TDBG === Т клетка (%d,%d) axis=%s wide=%s соседи: %s" % [cell.x, cell.y, str(tr["axis"]), str(tr["wide"]), nbs])
+        if geo != null:
+            print("TDBG   walkable: ", geo.walkable(cell))
+            for seg in geo.wall_segments(cell):
+                print("TDBG   стена a=", seg[0], " b=", seg[1], " n=", seg[2])
+        for r in recs:
+            var lo: Vector3 = r["lo"] - base
+            var hi: Vector3 = r["hi"] - base
+            if hi.x < -5.8 or lo.x > 5.8 or hi.z < -5.8 or lo.z > 5.8:
+                continue
+            print("TDBG   %s %s x[%.2f..%.2f] z[%.2f..%.2f] y[%.2f..%.2f]" % [r["k"], r["who"], lo.x, hi.x, lo.z, hi.z, lo.y, hi.y])
+        if decor != null:
+            for e in decor.dbg_faces:
+                var o: Vector3 = e["o"] - base
+                if absf(o.x) < 6.05 and absf(o.z) < 6.05:
+                    print("TDBG   грань o=(%.2f,%.2f) n=(%d,%d) w=%.2f %s" % [o.x, o.z, roundi(e["n"].x), roundi(e["n"].z), float(e["w"]), e["who"]])
