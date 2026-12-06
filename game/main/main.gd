@@ -103,6 +103,9 @@ var spawn_groups: Array = [
 
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().has("--test") and not Engine.has_meta("test_mode"):
+		Engine.set_meta("test_mode", true)
+		Engine.set_meta("skip_menu", true)
 	build_map(int(Engine.get_meta("map_seed", 0)))
 	var minimap := CanvasLayer.new()
 	minimap.name = "Minimap"
@@ -112,11 +115,21 @@ func _ready() -> void:
 	setup_lighting()
 	create_player()
 	create_hud()
+	var perf := CanvasLayer.new()
+	perf.name = "PerfHud"
+	perf.set_script(preload("res://game/ui/perf_hud.gd"))
+	add_child(perf)
 
 	var combat := Node.new()
 	combat.name = "Combat"
 	combat.set_script(preload("res://game/combat/combat.gd"))
 	add_child(combat)
+
+	if bool(Engine.get_meta("test_mode", false)):
+		var test_node := Node.new()
+		test_node.name = "TestMode"
+		test_node.set_script(preload("res://game/debug/test_mode.gd"))
+		add_child(test_node)
 
 	var game_menu := CanvasLayer.new()
 	game_menu.name = "GameMenu"

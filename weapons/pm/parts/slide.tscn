@@ -3,31 +3,34 @@
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
 albedo_color = Color(0.18, 0.19, 0.21, 1)
 
-[sub_resource type="BoxMesh" id="BoxMesh_2"]
-size = Vector3(0.004, 0.0105, 0.01)
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
+albedo_color = Color(0.05, 0.05, 0.055, 1)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3"]
+[sub_resource type="BoxMesh" id="BoxMesh_3"]
+size = Vector3(0.007, 0.0105, 0.01)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4"]
 albedo_color = Color(0.1, 0.1, 0.11, 1)
 
-[sub_resource type="BoxMesh" id="BoxMesh_4"]
-size = Vector3(0.016, 0.006, 0.008)
-
 [sub_resource type="BoxMesh" id="BoxMesh_5"]
-size = Vector3(0.005, 0.016, 0.008)
+size = Vector3(0.024, 0.012, 0.008)
 
 [sub_resource type="BoxMesh" id="BoxMesh_6"]
+size = Vector3(0.008, 0.02, 0.008)
+
+[sub_resource type="BoxMesh" id="BoxMesh_7"]
 size = Vector3(0.004, 0.01, 0.006)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8"]
 albedo_color = Color(0.3, 0.3, 0.32, 1)
 
-[sub_resource type="BoxMesh" id="BoxMesh_8"]
+[sub_resource type="BoxMesh" id="BoxMesh_9"]
 size = Vector3(0.004, 0.014, 0.026)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_9"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_10"]
 albedo_color = Color(0.22, 0.1, 0.06, 1)
 
-[sub_resource type="BoxMesh" id="BoxMesh_10"]
+[sub_resource type="BoxMesh" id="BoxMesh_11"]
 size = Vector3(0.006, 0.012, 0.012)
 
 
@@ -44,41 +47,44 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.007)
 operation = 2
 polygon = PackedVector2Array(0.015693, 0.005775, 0.013304, 0.016445, 0.008889, 0.024612, 0.003121, 0.029031, -0.003121, 0.029031, -0.008889, 0.024612, -0.013304, 0.016445, -0.015693, 0.005775, -0.015693, -0.005775, -0.014437, -0.011384, 0.014437, -0.011384, 0.015693, -0.005775)
 depth = 0.196
+material = SubResource("StandardMaterial3D_2")
 
 [node name="EjectionWindow" type="CSGBox3D" parent="Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0178, 0.0265, -0.097)
 operation = 2
 size = Vector3(0.03, 0.012, 0.036)
+material = SubResource("StandardMaterial3D_2")
 
 [node name="HammerSlot" type="CSGBox3D" parent="Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.005, -0.005)
 operation = 2
 size = Vector3(0.012, 0.026, 0.026)
+material = SubResource("StandardMaterial3D_2")
 
 [node name="FrontSight" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03625, -0.092)
-material_override = SubResource("StandardMaterial3D_3")
-mesh = SubResource("BoxMesh_2")
+material_override = SubResource("StandardMaterial3D_4")
+mesh = SubResource("BoxMesh_3")
 
 [node name="RearSightBase" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0.085)
-material_override = SubResource("StandardMaterial3D_3")
-mesh = SubResource("BoxMesh_4")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0285, 0.085)
+material_override = SubResource("StandardMaterial3D_4")
+mesh = SubResource("BoxMesh_5")
 
 [node name="RearSightLeft" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0055, 0.0335, 0.085)
-material_override = SubResource("StandardMaterial3D_3")
-mesh = SubResource("BoxMesh_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0085, 0.0315, 0.085)
+material_override = SubResource("StandardMaterial3D_4")
+mesh = SubResource("BoxMesh_6")
 
 [node name="RearSightRight" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0055, 0.0335, 0.085)
-material_override = SubResource("StandardMaterial3D_3")
-mesh = SubResource("BoxMesh_5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0085, 0.0315, 0.085)
+material_override = SubResource("StandardMaterial3D_4")
+mesh = SubResource("BoxMesh_6")
 
 [node name="Extractor" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0085, 0.026, 0.028)
-material_override = SubResource("StandardMaterial3D_7")
-mesh = SubResource("BoxMesh_6")
+material_override = SubResource("StandardMaterial3D_8")
+mesh = SubResource("BoxMesh_7")
 
 [node name="EjectionPort" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0195, 0.027, 0.012)
@@ -86,95 +92,125 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0195, 0.027, 0.012)
 [node name="CutsR" type="CSGCombiner3D" parent="Body"]
 operation = 2
 
-[node name="Groove0" type="CSGPolygon3D" parent="Body/CutsR"]
+[node name="GrooveR0" type="CSGPolygon3D" parent="Body/CutsR"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.019)
 polygon = PackedVector2Array(0.019831, -0.0085, 0.019824, 0.006671, 0.016894, 0.019037, 0.011535, 0.028433, 0.009625, 0.027342, 0.014848, 0.01823, 0.017639, 0.006416, 0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove1" type="CSGPolygon3D" parent="Body/CutsR"]
+[node name="GrooveR1" type="CSGPolygon3D" parent="Body/CutsR"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0235)
 polygon = PackedVector2Array(0.019831, -0.0085, 0.019824, 0.006671, 0.016894, 0.019037, 0.011535, 0.028433, 0.009625, 0.027342, 0.014848, 0.01823, 0.017639, 0.006416, 0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove2" type="CSGPolygon3D" parent="Body/CutsR"]
+[node name="GrooveR2" type="CSGPolygon3D" parent="Body/CutsR"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.028)
 polygon = PackedVector2Array(0.019831, -0.0085, 0.019824, 0.006671, 0.016894, 0.019037, 0.011535, 0.028433, 0.009625, 0.027342, 0.014848, 0.01823, 0.017639, 0.006416, 0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove3" type="CSGPolygon3D" parent="Body/CutsR"]
+[node name="GrooveR3" type="CSGPolygon3D" parent="Body/CutsR"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0325)
 polygon = PackedVector2Array(0.019831, -0.0085, 0.019824, 0.006671, 0.016894, 0.019037, 0.011535, 0.028433, 0.009625, 0.027342, 0.014848, 0.01823, 0.017639, 0.006416, 0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove4" type="CSGPolygon3D" parent="Body/CutsR"]
+[node name="GrooveR4" type="CSGPolygon3D" parent="Body/CutsR"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.037)
 polygon = PackedVector2Array(0.019831, -0.0085, 0.019824, 0.006671, 0.016894, 0.019037, 0.011535, 0.028433, 0.009625, 0.027342, 0.014848, 0.01823, 0.017639, 0.006416, 0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove5" type="CSGPolygon3D" parent="Body/CutsR"]
+[node name="GrooveR5" type="CSGPolygon3D" parent="Body/CutsR"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0415)
 polygon = PackedVector2Array(0.019831, -0.0085, 0.019824, 0.006671, 0.016894, 0.019037, 0.011535, 0.028433, 0.009625, 0.027342, 0.014848, 0.01823, 0.017639, 0.006416, 0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove6" type="CSGPolygon3D" parent="Body/CutsR"]
+[node name="GrooveR6" type="CSGPolygon3D" parent="Body/CutsR"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.046)
 polygon = PackedVector2Array(0.019831, -0.0085, 0.019824, 0.006671, 0.016894, 0.019037, 0.011535, 0.028433, 0.009625, 0.027342, 0.014848, 0.01823, 0.017639, 0.006416, 0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove7" type="CSGPolygon3D" parent="Body/CutsR"]
+[node name="GrooveR7" type="CSGPolygon3D" parent="Body/CutsR"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0505)
 polygon = PackedVector2Array(0.019831, -0.0085, 0.019824, 0.006671, 0.016894, 0.019037, 0.011535, 0.028433, 0.009625, 0.027342, 0.014848, 0.01823, 0.017639, 0.006416, 0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove8" type="CSGPolygon3D" parent="Body/CutsR"]
+[node name="GrooveR8" type="CSGPolygon3D" parent="Body/CutsR"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.055)
 polygon = PackedVector2Array(0.019831, -0.0085, 0.019824, 0.006671, 0.016894, 0.019037, 0.011535, 0.028433, 0.009625, 0.027342, 0.014848, 0.01823, 0.017639, 0.006416, 0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
 [node name="CutsL" type="CSGCombiner3D" parent="Body"]
 operation = 2
 
-[node name="Groove0" type="CSGPolygon3D" parent="Body/CutsL"]
+[node name="GrooveL0" type="CSGPolygon3D" parent="Body/CutsL"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.049)
 polygon = PackedVector2Array(-0.019831, -0.0085, -0.019824, 0.006671, -0.016894, 0.019037, -0.011535, 0.028433, -0.009625, 0.027342, -0.014848, 0.01823, -0.017639, 0.006416, -0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove1" type="CSGPolygon3D" parent="Body/CutsL"]
+[node name="GrooveL1" type="CSGPolygon3D" parent="Body/CutsL"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0535)
 polygon = PackedVector2Array(-0.019831, -0.0085, -0.019824, 0.006671, -0.016894, 0.019037, -0.011535, 0.028433, -0.009625, 0.027342, -0.014848, 0.01823, -0.017639, 0.006416, -0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove2" type="CSGPolygon3D" parent="Body/CutsL"]
+[node name="GrooveL2" type="CSGPolygon3D" parent="Body/CutsL"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.058)
 polygon = PackedVector2Array(-0.019831, -0.0085, -0.019824, 0.006671, -0.016894, 0.019037, -0.011535, 0.028433, -0.009625, 0.027342, -0.014848, 0.01823, -0.017639, 0.006416, -0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove3" type="CSGPolygon3D" parent="Body/CutsL"]
+[node name="GrooveL3" type="CSGPolygon3D" parent="Body/CutsL"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0625)
 polygon = PackedVector2Array(-0.019831, -0.0085, -0.019824, 0.006671, -0.016894, 0.019037, -0.011535, 0.028433, -0.009625, 0.027342, -0.014848, 0.01823, -0.017639, 0.006416, -0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove4" type="CSGPolygon3D" parent="Body/CutsL"]
+[node name="GrooveL4" type="CSGPolygon3D" parent="Body/CutsL"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.067)
 polygon = PackedVector2Array(-0.019831, -0.0085, -0.019824, 0.006671, -0.016894, 0.019037, -0.011535, 0.028433, -0.009625, 0.027342, -0.014848, 0.01823, -0.017639, 0.006416, -0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove5" type="CSGPolygon3D" parent="Body/CutsL"]
+[node name="GrooveL5" type="CSGPolygon3D" parent="Body/CutsL"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.0715)
 polygon = PackedVector2Array(-0.019831, -0.0085, -0.019824, 0.006671, -0.016894, 0.019037, -0.011535, 0.028433, -0.009625, 0.027342, -0.014848, 0.01823, -0.017639, 0.006416, -0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
 
-[node name="Groove6" type="CSGPolygon3D" parent="Body/CutsL"]
+[node name="GrooveL6" type="CSGPolygon3D" parent="Body/CutsL"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.076)
 polygon = PackedVector2Array(-0.019831, -0.0085, -0.019824, 0.006671, -0.016894, 0.019037, -0.011535, 0.028433, -0.009625, 0.027342, -0.014848, 0.01823, -0.017639, 0.006416, -0.017631, -0.0085)
 depth = 0.002
+material = SubResource("StandardMaterial3D_2")
+
+[node name="NoseSide" type="CSGPolygon3D" parent="Body"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.03, 0, -0.105)
+operation = 1
+polygon = PackedVector2Array(-0.1049, -0.004, -0.104817, -0.004917, -0.104567, -0.005667, -0.10415, -0.00625, -0.103567, -0.006667, -0.102817, -0.006917, -0.1019, -0.007, 0.1046, -0.007, 0.104753, -0.006986, 0.104878, -0.006944, 0.104975, -0.006875, 0.105044, -0.006778, 0.105086, -0.006653, 0.1051, -0.0065, 0.1051, 0.033, 0.105086, 0.033153, 0.105044, 0.033278, 0.104975, 0.033375, 0.104878, 0.033444, 0.104753, 0.033486, 0.1046, 0.0335, -0.0949, 0.0335, -0.097956, 0.033222, -0.100456, 0.032389, -0.1024, 0.031, -0.103789, 0.029056, -0.104622, 0.026556, -0.1049, 0.0235)
+depth = 0.06
+material = SubResource("StandardMaterial3D_1")
+
+[node name="NosePlan" type="CSGPolygon3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, -0.012, -0.105)
+operation = 1
+polygon = PackedVector2Array(-0.0192, -0.0939, -0.018894, -0.097261, -0.017978, -0.100011, -0.01645, -0.10215, -0.014311, -0.103678, -0.011561, -0.104594, -0.0082, -0.1049, 0.0082, -0.1049, 0.011561, -0.104594, 0.014311, -0.103678, 0.01645, -0.10215, 0.017978, -0.100011, 0.018894, -0.097261, 0.0192, -0.0939, 0.0192, 0.1046, 0.019186, 0.104753, 0.019144, 0.104878, 0.019075, 0.104975, 0.018978, 0.105044, 0.018853, 0.105086, 0.0187, 0.1051, -0.0187, 0.1051, -0.018853, 0.105086, -0.018978, 0.105044, -0.019075, 0.104975, -0.019144, 0.104878, -0.019186, 0.104753, -0.0192, 0.1046)
+depth = 0.06
+material = SubResource("StandardMaterial3D_1")
 
 [node name="SafetyLever" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.866, 0.5, 0, -0.5, 0.866, -0.02, 0.0074, 0.0715)
-material_override = SubResource("StandardMaterial3D_9")
-mesh = SubResource("BoxMesh_8")
+material_override = SubResource("StandardMaterial3D_10")
+mesh = SubResource("BoxMesh_9")
 
 [node name="SafetyThumb" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.866, 0.5, 0, -0.5, 0.866, -0.0192, 0.0125, 0.0819)
-material_override = SubResource("StandardMaterial3D_9")
-mesh = SubResource("BoxMesh_10")
+material_override = SubResource("StandardMaterial3D_10")
+mesh = SubResource("BoxMesh_11")

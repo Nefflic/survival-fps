@@ -1,11 +1,13 @@
 extends RefCounted
 
 const Skeleton = preload("res://world/generator/street_skeleton.gd")
+const Plan = preload("res://world/generator/building_plan.gd")
 const START := Vector2i(4, 0)
 const CELL: float = 12.0
 const DOOR: float = 4.0
 const WALL_H: float = 4.5
-const TROPE_WIDTH: float = 1.5
+const BUILDING_INSET: float = 0.1
+const TROPE_WIDTH: float = 5.0
 const OPEN_KINDS := ["u", "o", "P", "N"]
 
 
@@ -15,6 +17,11 @@ static func build_street_skeleton(g) -> bool:
     if not sk.generate(skeleton_seed):
         return false
     g.skeleton = sk
+    var plan = Plan.new()
+    var plan_rng := RandomNumberGenerator.new()
+    plan_rng.seed = skeleton_seed ^ 0x5BD1E995
+    plan.build(sk.kind, plan_rng)
+    g.set_meta("building_plan", plan)
     g.skind = sk.kind.duplicate()
     g.links = {}
     for key in sk.links.keys():
@@ -229,9 +236,32 @@ static func marker_ok(g, c: Vector2i, p: Vector3) -> bool:
     return false
 
 
-static func add_facade(g, base: Vector3, off_x: float, off_z: float, size_x: float, size_z: float) -> void:
-    var height: float = g.rng.randf_range(5.5, 9.5)
-    var color := Color(g.rng.randf_range(0.42, 0.56), g.rng.randf_range(0.34, 0.44), g.rng.randf_range(0.26, 0.32))
+static func building_look(g, c: Vector2i) -> Dictionary:
+    var plan = g.get_meta("building_plan", null)
+    if plan != null and plan.id_of.has(c):
+        return plan.buildings[int(plan.id_of[c])]
+    return {"height": Plan.HEIGHT_MIN, "color": Plan.PALETTE[0]}
+
+
+static func has_building(g, c: Vector2i) -> bool:
+    var plan = g.get_meta("building_plan", null)
+    return plan != null and plan.id_of.has(c)
+
+
+static func corner_owner(g, c: Vector2i, sx: int, sz: int) -> Vector2i:
+    var in_x: Vector2i = c + Vector2i(sx, 0)
+    var in_z: Vector2i = c + Vector2i(0, -sz)
+    if has_building(g, in_x):
+        return in_x
+    if has_building(g, in_z):
+        return in_z
+    return c + Vector2i(sx, -sz)
+
+
+static func add_facade(g, base: Vector3, off_x: float, off_z: float, size_x: float, size_z: float, owner_cell: Vector2i) -> void:
+    var look: Dictionary = building_look(g, owner_cell)
+    var height: float = float(look["height"])
+    var color: Color = look["color"]
     add_visual_box(g, base + Vector3(off_x, height * 0.5, off_z), Vector3(size_x - 0.05, height, size_z - 0.05), color)
 
 
@@ -250,20 +280,53 @@ static func build_u_visuals(g) -> void:
         var mid: float = hw + margin * 0.5
         for sx in [-1.0, 1.0]:
             for sz in [-1.0, 1.0]:
-                add_facade(g, base, float(sx) * mid, float(sz) * mid, margin, margin)
+                add_facade(g, base, float(sx) * mid, float(sz) * mid, margin, margin, corner_owner(g, c, int(sx), int(sz)))
         for side in ["N", "E", "S", "W"]:
             var neighbor: Vector2i = c + g.DIRS[side]
             if g.links.has(c) and g.links[c].has(side) and g.cells.has(neighbor):
                 continue
             match side:
                 "N":
-                    add_facade(g, base, 0.0, -mid, hw * 2.0, margin)
+                    add_facade(g, base, 0.0, -mid, hw * 2.0, margin, neighbor)
                 "S":
-                    add_facade(g, base, 0.0, mid, hw * 2.0, margin)
+                    add_facade(g, base, 0.0, mid, hw * 2.0, margin, neighbor)
                 "E":
-                    add_facade(g, base, mid, 0.0, margin, hw * 2.0)
+                    add_facade(g, base, mid, 0.0, margin, hw * 2.0, neighbor)
                 "W":
-                    add_facade(g, base, -mid, 0.0, margin, hw * 2.0)
+                    add_facade(g, base, -mid, 0.0, margin, hw * 2.0, neighbor)
+
+
+static func build_building_visuals(g) -> void:
+    var plan = g.get_meta("building_plan", null)
+    if plan == null:
+        return
+    for key in plan.id_of.keys():
+        var c: Vector2i = key
+        if String(g.skind.get(c, "")) == "T":
+            continue
+        var look: Dictionary = plan.buildings[int(plan.id_of[c])]
+        var height: float = float(look["height"])
+        var color: Color = look["color"]
+        var lo := Vector2(-CELL * 0.5, -CELL * 0.5)
+        var hi := Vector2(CELL * 0.5, CELL * 0.5)
+        for side in ["N", "E", "S", "W"]:
+            var nb: Vector2i = c + g.DIRS[side]
+            if has_building(g, nb):
+                continue
+            var nb_kind: String = String(g.skind.get(nb, ""))
+            if nb_kind == "u" or nb_kind == "t":
+                continue
+            match side:
+                "N":
+                    lo.y += BUILDING_INSET
+                "S":
+                    hi.y -= BUILDING_INSET
+                "E":
+                    hi.x -= BUILDING_INSET
+                "W":
+                    lo.x += BUILDING_INSET
+        var center: Vector2 = (lo + hi) * 0.5
+        add_visual_box(g, g.cell_world(c) + Vector3(center.x, height * 0.5, center.y), Vector3(hi.x - lo.x, height, hi.y - lo.y), color)
 
 
 static func add_visual_box(g, at: Vector3, size: Vector3, color: Color) -> void:
@@ -282,15 +345,16 @@ static func build_trope_visuals(g) -> void:
     if not g.street_mode or g.skeleton == null:
         return
     build_u_visuals(g)
+    build_building_visuals(g)
     for t in g.skeleton.tropes:
         if not bool(t["closed"]):
             continue
         var cell: Vector2i = t["cell"]
         var base: Vector3 = g.cell_world(cell)
         var w: float = u_width(g, cell)
-        var height: float = g.rng.randf_range(5.5, 9.0)
-        var shade: float = g.rng.randf_range(0.34, 0.46)
-        var color := Color(shade + 0.06, shade, shade - 0.04)
+        var look: Dictionary = building_look(g, cell)
+        var height: float = float(look["height"])
+        var color: Color = look["color"]
         var roof: float = height - WALL_H
         var roof_at: Vector3 = base + Vector3(0.0, WALL_H + roof * 0.5, 0.0)
         if int(t["axis"]) == 0:

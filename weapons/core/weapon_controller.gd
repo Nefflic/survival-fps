@@ -412,46 +412,7 @@ func make_sound(kind: int) -> AudioStreamWAV:
 
 
 func build_pistol_model() -> void:
-	if load_pistol_scene():
-		return
-	weapon_mesh.mesh = null
-
-	add_gun_part(Vector3(0.05, 0.06, 0.28), Vector3(0.0, 0.04, 0.0), Color(0.18, 0.19, 0.21))
-	add_gun_part(Vector3(0.045, 0.035, 0.2), Vector3(0.0, -0.005, 0.03), Color(0.1, 0.1, 0.11))
-	add_gun_part(Vector3(0.045, 0.13, 0.06), Vector3(0.0, -0.075, 0.1), Color(0.25, 0.17, 0.1), -12.0)
-	add_gun_part(Vector3(0.008, 0.025, 0.06), Vector3(0.0, -0.03, 0.0), Color(0.1, 0.1, 0.11))
-	add_gun_part(Vector3(0.01, 0.014, 0.012), Vector3(0.0, 0.077, -0.12), Color(0.9, 0.9, 0.9))
-	add_gun_part(Vector3(0.03, 0.014, 0.012), Vector3(0.0, 0.077, 0.12), Color(0.1, 0.1, 0.11))
-
-	var barrel := MeshInstance3D.new()
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = 0.014
-	cylinder.bottom_radius = 0.014
-	cylinder.height = 0.06
-	cylinder.radial_segments = 6
-	cylinder.rings = 1
-	barrel.mesh = cylinder
-	barrel.rotation_degrees.x = 90.0
-	barrel.position = Vector3(0.0, 0.04, -0.16)
-
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.08, 0.08, 0.09)
-	barrel.material_override = material
-	weapon_mesh.add_child(barrel)
-
-
-func add_gun_part(size: Vector3, at: Vector3, color: Color, tilt_degrees: float = 0.0) -> void:
-	var part := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	part.mesh = box
-	part.position = at
-	part.rotation_degrees.x = tilt_degrees
-
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	part.material_override = material
-	weapon_mesh.add_child(part)
+	load_pistol_scene()
 
 
 func load_pistol_scene() -> bool:
@@ -465,6 +426,10 @@ func load_pistol_scene() -> bool:
 
 	weapon_mesh.mesh = null
 	var model := scene.instantiate()
+	for old_model in weapon_mesh.get_children():
+		if old_model.scene_file_path == path:
+			weapon_mesh.remove_child(old_model)
+			old_model.queue_free()
 	weapon_mesh.add_child(model)
 	mag_node = model.get_node_or_null("Magazine") as Node3D
 	if mag_node != null:

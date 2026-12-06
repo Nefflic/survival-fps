@@ -276,7 +276,7 @@ func build_branches() -> bool:
         var bkind: String = String(planned[String(spec["name"])])
         var width: float = 12.0
         if bkind == "u":
-            width = float(rng.randi_range(6, 12)) * 0.5
+            width = float(rng.randi_range(10, 16)) * 0.5
         branches.append({"id": id, "name": spec["name"], "kind": bkind, "width": width, "path": path, "anchor": spec["anchor"], "final": spec["final"]})
         for i in range(path.size()):
             var c: Vector2i = path[i]

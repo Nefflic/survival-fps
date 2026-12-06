@@ -6,7 +6,6 @@ const MODELS_DIR := "res://scenes/models"
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(MODELS_DIR)
 	export_enemy()
-	export_pistol()
 	export_room()
 	quit()
 
@@ -60,37 +59,6 @@ func export_enemy() -> void:
 
 	body.name = "EnemyModel"
 	save_scene(body, path)
-
-
-func export_pistol() -> void:
-	var path := MODELS_DIR + "/pistol_model.tscn"
-	if not should_write(path):
-		return
-
-	var pistol: Node = load("res://weapons/core/weapon_controller.gd").new()
-	var holder := MeshInstance3D.new()
-	pistol.set("weapon_mesh", holder)
-	pistol.call("build_pistol_model")
-
-	var names := [
-		"Slide", "Frame", "Grip", "TriggerGuard",
-		"FrontSight", "RearSight", "Barrel"
-	]
-	if holder.get_child_count() != names.size():
-		push_error("Неожиданная структура пистолета.")
-		return
-
-	var root := Node3D.new()
-	root.name = "PistolModel"
-	for i in names.size():
-		var part := holder.get_child(0)
-		holder.remove_child(part)
-		part.name = names[i]
-		root.add_child(part)
-
-	holder.free()
-	pistol.free()
-	save_scene(root, path)
 
 
 func export_room() -> void:

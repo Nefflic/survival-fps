@@ -12,6 +12,8 @@ albedo_color = Color(0.7, 0.78, 0.5, 1)
 [sub_resource type="SphereMesh" id="SphereMesh_0rrk7"]
 radius = 0.2
 height = 0.4
+radial_segments = 12
+rings = 6
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_usls0"]
 albedo_color = Color(0.2, 0.25, 0.4, 1)

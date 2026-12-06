@@ -30,7 +30,7 @@ DARK = (0.1, 0.1, 0.11)
 SLIDE_STEEL = (0.18, 0.19, 0.21)
 METAL = (0.3, 0.3, 0.32)
 WOOD = (0.3, 0.11, 0.07)
-STAR = (0.2, 0.07, 0.04)
+STAR = (0.38, 0.14, 0.08)
 DARK2 = (0.05, 0.05, 0.055)
 LEVER = (0.22, 0.1, 0.06)
 BARREL_STEEL = (0.08, 0.08, 0.09)
@@ -120,8 +120,8 @@ def groove_cuts(s, side, zs):
     if side < 0:
         shape = [(-x, y) for x, y in shape]
     for i, z in enumerate(zs):
-        s.node("Groove%d" % i, "CSGPolygon3D", "Body/" + name, xf(FLAT, 0, 0, z - 0.105 + 0.001),
-               polygon=poly(shape, 1.0), depth=n(0.002))
+        s.node("Groove%s%d" % (name[-1], i), "CSGPolygon3D", "Body/" + name, xf(FLAT, 0, 0, z - 0.105 + 0.001),
+               polygon=poly(shape, 1.0), depth=n(0.002), material=s.mat(DARK2))
 
 
 def build_slide():
@@ -130,17 +130,23 @@ def build_slide():
     s.node("Body", "CSGPolygon3D", ".", xf(FLAT, 0, 0, 0.105), polygon=poly(SLIDE_PROFILE, SLIDE_WIDTH_K),
            depth=n(0.21), material=s.mat(SLIDE_STEEL))
     s.node("Cavity", "CSGPolygon3D", "Body", xf(FLAT, 0, 0, -0.007), operation="2",
-           polygon=poly(SLIDE_CAVITY, SLIDE_WIDTH_K), depth=n(0.196))
-    s.node("EjectionWindow", "CSGBox3D", "Body", xf(FLAT, 0.0178, 0.0265, -0.097), operation="2", size=vec(0.03, 0.012, 0.036))
-    s.node("HammerSlot", "CSGBox3D", "Body", xf(FLAT, 0, 0.005, -0.005), operation="2", size=vec(0.012, 0.026, 0.026))
-    s.mesh_node("FrontSight", ".", (0, 0.03625, -0.092), (0.004, 0.0105, 0.01), DARK)
-    s.mesh_node("RearSightBase", ".", (0, 0.03, 0.085), (0.016, 0.006, 0.008), DARK)
-    s.mesh_node("RearSightLeft", ".", (-0.0055, 0.0335, 0.085), (0.005, 0.016, 0.008), DARK)
-    s.mesh_node("RearSightRight", ".", (0.0055, 0.0335, 0.085), (0.005, 0.016, 0.008), DARK)
+           polygon=poly(SLIDE_CAVITY, SLIDE_WIDTH_K), depth=n(0.196), material=s.mat(DARK2))
+    s.node("EjectionWindow", "CSGBox3D", "Body", xf(FLAT, 0.0178, 0.0265, -0.097), operation="2", size=vec(0.03, 0.012, 0.036), material=s.mat(DARK2))
+    s.node("HammerSlot", "CSGBox3D", "Body", xf(FLAT, 0, 0.005, -0.005), operation="2", size=vec(0.012, 0.026, 0.026), material=s.mat(DARK2))
+    s.mesh_node("FrontSight", ".", (0, 0.03625, -0.092), (0.007, 0.0105, 0.01), DARK)
+    s.mesh_node("RearSightBase", ".", (0, 0.0285, 0.085), (0.024, 0.012, 0.008), DARK)
+    s.mesh_node("RearSightLeft", ".", (-0.0085, 0.0315, 0.085), (0.008, 0.02, 0.008), DARK)
+    s.mesh_node("RearSightRight", ".", (0.0085, 0.0315, 0.085), (0.008, 0.02, 0.008), DARK)
     s.mesh_node("Extractor", ".", (0.0085, 0.026, 0.028), (0.004, 0.01, 0.006), METAL)
     s.node("EjectionPort", "Marker3D", ".", xf(FLAT, 0.0195, 0.027, 0.012))
     groove_cuts(s, 1, [0.085 - 0.0045 * i for i in range(9)])
     groove_cuts(s, -1, [0.055 - 0.0045 * i for i in range(7)])
+    side = round_closed([(-0.1049, -0.007), (0.1051, -0.007), (0.1051, 0.0335), (-0.1049, 0.0335)], [0.003, 0.0005, 0.0005, 0.010])
+    s.node("NoseSide", "CSGPolygon3D", "Body", xf(GUARD_BASIS, -0.03, 0, -0.105), operation="1",
+           polygon=poly(side, 1.0), depth=n(0.06), material=s.mat(SLIDE_STEEL))
+    plan = round_closed([(-0.0192, -0.1049), (0.0192, -0.1049), (0.0192, 0.1051), (-0.0192, 0.1051)], [0.011, 0.011, 0.0005, 0.0005])
+    s.node("NosePlan", "CSGPolygon3D", "Body", xf("1, 0, 0, 0, 0, -1, 0, 1, 0", 0, -0.012, -0.105), operation="1",
+           polygon=poly(plan, 1.0), depth=n(0.06), material=s.mat(SLIDE_STEEL))
     s.mesh_node("SafetyLever", ".", (-0.02, 0.0074, 0.0715), (0.004, 0.014, 0.026), LEVER, LEVER_TILT)
     s.mesh_node("SafetyThumb", ".", (-0.0192, 0.0125, 0.0819), (0.006, 0.012, 0.012), LEVER, LEVER_TILT)
     return s.text()
@@ -180,6 +186,22 @@ def band(points, thickness):
     return left + right[::-1]
 
 
+def round_path_r(points, radii, steps=8):
+    out = [points[0]]
+    for i in range(1, len(points) - 1):
+        a, b, c = points[i - 1], points[i], points[i + 1]
+        la, lc = math.dist(a, b), math.dist(b, c)
+        r1, r2 = min(radii[i - 1], la / 2.2), min(radii[i - 1], lc / 2.2)
+        p1 = (b[0] + (a[0] - b[0]) * r1 / la, b[1] + (a[1] - b[1]) * r1 / la)
+        p2 = (b[0] + (c[0] - b[0]) * r2 / lc, b[1] + (c[1] - b[1]) * r2 / lc)
+        for k in range(steps + 1):
+            u = k / steps
+            out.append(((1 - u) ** 2 * p1[0] + 2 * (1 - u) * u * b[0] + u * u * p2[0],
+                        (1 - u) ** 2 * p1[1] + 2 * (1 - u) * u * b[1] + u * u * p2[1]))
+    out.append(points[-1])
+    return out
+
+
 def round_closed(points, radii, steps=6):
     out = []
     cnt = len(points)
@@ -201,19 +223,28 @@ def prism(s, name, shape, width, color):
            depth=n(width), material=s.mat(color))
 
 
-GRIP_PANEL = [(0.0269, -0.008), (0.0437, 0.0061), (0.0734, 0.0068), (0.0957, -0.0025), (0.1039, -0.0229),
-              (0.1031, -0.0787), (0.0976, -0.0973), (0.0381, -0.0995), (0.0318, -0.0601), (0.0307, -0.0304)]
-GRIP_PANEL_R = [0.004, 0.006, 0.010, 0.012, 0.006, 0.008, 0.008, 0.004, 0.004, 0.004]
-GRIP_FRONT = [(0.0262, -0.008), (0.03, -0.0304), (0.0311, -0.0601), (0.0374, -0.0995)]
-GRIP_REAR = [(0.0972, -0.0025), (0.1054, -0.0229), (0.1046, -0.0787), (0.0991, -0.0973)]
-GRIP_HEEL = [(0.0381, -0.1007), (0.0976, -0.0985)]
+GRIP_PANEL = [(0.0243, -0.0043), (0.0362, 0.0038), (0.0511, 0.0061), (0.0734, 0.0061), (0.0883, 0.0031),
+              (0.1013, -0.0062), (0.1039, -0.0229), (0.1039, -0.0601), (0.1013, -0.0824), (0.0957, -0.0928),
+              (0.0437, -0.1028), (0.0381, -0.1028), (0.0355, -0.0861), (0.0318, -0.0601), (0.0288, -0.0304),
+              (0.0258, -0.0136)]
+GRIP_PANEL_R = [0.004, 0.006, 0.008, 0.008, 0.008, 0.010, 0.006, 0.006, 0.008, 0.008, 0.004, 0.003, 0.004, 0.004, 0.004, 0.004]
+GRIP_FRONT = [(0.0243, -0.0136), (0.0273, -0.0304), (0.0303, -0.0601), (0.034, -0.0861), (0.0366, -0.1028)]
+GRIP_HEEL = [(0.0381, -0.1035), (0.0957, -0.0935)]
+FRAME_FRONT = [(-0.062, 0.016), (0.035, 0.016), (0.035, 0.0065), (-0.036, 0.0075), (-0.062, 0.0135)]
+FRAME_FRONT_R = [0.0005, 0.0005, 0.002, 0.003, 0.0005]
+FRAME_REAR = [(0.0, 0.016), (0.105, 0.016), (0.1135, 0.0125), (0.115, 0.0045), (0.111, -0.0005), (0.097, 0.0), (0.088, 0.0058), (0.0, 0.0058)]
+FRAME_REAR_R = [0.0005, 0.002, 0.003, 0.003, 0.002, 0.003, 0.003, 0.0005]
+GUARD_PATH = [(-0.044, 0.007), (-0.044, -0.030), (0.024, -0.030), (0.024, -0.010)]
+GUARD_R = [0.016, 0.010]
+TRIGGER_PATH = [(-0.002, 0.006), (-0.004, -0.006), (-0.012, -0.0145), (-0.021, -0.0175)]
+TRIGGER_R = [0.006, 0.006]
 
 
 def build_grip():
     s = Scene()
     s.node("Grip", "Node3D")
-    frame = round_closed([(-0.018, 0.003), (0.018, 0.003), (0.018, 0.016), (-0.018, 0.016)], [0.006, 0.006, 0.0005, 0.0005])
-    s.node("Frame", "CSGPolygon3D", ".", xf(FLAT, 0, 0, 0.105), polygon=poly(frame, 1.0), depth=n(0.205), material=s.mat(DARK))
+    prism(s, "Frame", round_closed(FRAME_FRONT, FRAME_FRONT_R), 0.026, DARK)
+    prism(s, "FrameRear", round_closed(FRAME_REAR, FRAME_REAR_R), 0.034, DARK)
     prism(s, "GripBody", round_closed(GRIP_PANEL, GRIP_PANEL_R), 0.043, WOOD)
     mask = round_closed([(-0.0215, 0.0), (0.0215, 0.0), (0.0215, 0.1045), (-0.0215, 0.1045)], [0.0005, 0.0005, 0.017, 0.017])
     s.node("RearRound", "CSGPolygon3D", "GripBody", xf(MASK_LOCAL, 0, -0.11, -0.0215), operation="1",
@@ -224,10 +255,8 @@ def build_grip():
     s.cyl_node("StarRight", ".", (0.0222, -0.0638, 0.0697), 0.0095, 0.0014, STAR, XAXIS, 16)
     s.cyl_node("RearScrew", ".", (0, -0.0386, 0.1047), 0.0055, 0.0016, METAL, LAY, 12)
     s.mesh_node("RearScrewSlot", ".", (0, -0.0386, 0.1055), (0.009, 0.0012, 0.0006), DARK2)
-    path = round_path([(-0.044, 0.003), (-0.044, -0.0295), (0.034, -0.0295), (0.034, -0.012)], 0.011)
-    s.node("Guard", "CSGPolygon3D", ".", xf(GUARD_BASIS, -0.005, 0, 0), polygon=poly(band(path, 0.006), 1.0),
-           depth=n(0.010), material=s.mat(DARK))
-    s.mesh_node("Trigger", ".", (0, -0.013, -0.006), (0.008, 0.02, 0.008), METAL)
+    prism(s, "Guard", band(round_path_r(GUARD_PATH, GUARD_R), 0.006), 0.010, DARK)
+    prism(s, "Trigger", band(round_path_r(TRIGGER_PATH, TRIGGER_R), 0.0045), 0.006, METAL)
     s.cyl_node("Hammer", ".", (0, 0.038, 0.108), 0.0075, 0.012, METAL, XAXIS, 12)
     return s.text()
 
@@ -259,7 +288,7 @@ def build_model(paths):
     body += '[node name="Slide" parent="." instance=ExtResource("1_slide")]\ntransform = %s\n\n' % xf(FLAT, 0, 0.021384, 0)
     body += '[node name="Barrel" parent="." instance=ExtResource("2_barrel")]\n\n'
     body += '[node name="Grip" parent="." instance=ExtResource("3_grip")]\n\n'
-    body += '[node name="Magazine" parent="." instance=ExtResource("4_magazine")]\ntransform = %s\n' % xf(TILT7, 0, -0.05, 0.06)
+    body += '[node name="Magazine" parent="." instance=ExtResource("4_magazine")]\ntransform = %s\n' % xf(TILT7, 0, -0.046, 0.062)
     return head + body
 
 

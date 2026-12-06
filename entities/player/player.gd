@@ -27,6 +27,9 @@ var stamina_max: float = 100.0
 var stamina: float = 100.0
 var stamina_rest: float = 0.0
 var exhausted: bool = false
+const FLY_SPEED: float = 10.0
+const FLY_FAST: float = 40.0
+var fly_mode: bool = false
 
 
 func _ready() -> void:
@@ -77,6 +80,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if fly_mode:
+		fly_step(delta)
+		return
 	var movement := Vector2.ZERO
 	var speed := walk_speed
 
@@ -114,6 +120,29 @@ func _physics_process(delta: float) -> void:
 	if unsteady and is_on_floor():
 		unsteady = false
 		land_lock = 0.35
+
+
+func toggle_fly() -> void:
+	fly_mode = not fly_mode
+	velocity = Vector3.ZERO
+	if fly_mode:
+		collision_mask = 0
+	else:
+		collision_mask = 1 | 4
+		global_position.y = 0.1
+
+
+func fly_step(delta: float) -> void:
+	var move := Vector3.ZERO
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		move.x = float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
+		move.z = float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
+		move.y = float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_CTRL))
+	var dir: Vector3 = camera.global_basis * Vector3(move.x, 0.0, move.z) + Vector3(0.0, move.y, 0.0)
+	var speed: float = FLY_FAST if Input.is_physical_key_pressed(KEY_SHIFT) else FLY_SPEED
+	velocity = Vector3.ZERO
+	jump_requested = false
+	global_position += dir.normalized() * speed * delta
 
 
 func can_sprint() -> bool:

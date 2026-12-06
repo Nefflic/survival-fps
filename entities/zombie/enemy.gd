@@ -101,16 +101,55 @@ func _ready() -> void:
 	visual.material_override = material
 	add_child(visual)
 	visual.visible = false
+	lod_capsule = visual
 	build_body()
 	build_hitboxes()
 
 
+const TICK_NEAR: float = 12.0
+const TICK_MID: float = 28.0
+static var tick_lod_enabled: bool = true
+var tick_skipped: int = randi() % 4
+var tick_scale: float = 1.0
+
+
+func tick_stride() -> int:
+	if not tick_lod_enabled or dying or down_time > 0.0 or dash_state != 0 or lunge_time > 0.0:
+		return 1
+	var d: float = global_position.distance_to(player.global_position)
+	if d <= TICK_NEAR:
+		return 1
+	return 2 if d <= TICK_MID else 4
+
+
+static var prof: Dictionary = {}
+
+
+static func prof_lap(key: String, t0: int) -> int:
+	var now: int = Time.get_ticks_usec()
+	prof[key] = int(prof.get(key, 0)) + (now - t0)
+	return now
+
+
 func _physics_process(delta: float) -> void:
+	var t_all: int = Time.get_ticks_usec()
 	if not is_instance_valid(player):
 		return
 
 	if float(player.get_meta("health", 0.0)) <= 0.0:
 		return
+
+	var stride: int = tick_stride()
+	if stride > 1:
+		tick_skipped += 1
+		if tick_skipped < stride:
+			return
+		tick_scale = float(tick_skipped)
+		delta *= tick_scale
+		tick_skipped = 0
+	else:
+		tick_skipped = 0
+		tick_scale = 1.0
 
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	sense_timer -= delta
@@ -178,53 +217,142 @@ func _physics_process(delta: float) -> void:
 				var run_speed: float = speed * (HUNT_SPEED if hunting else 1.0)
 				velocity.x = direction.x * run_speed
 				velocity.z = direction.z * run_speed
-	elif absf(offset.y) < 1.5 and attack_cooldown <= 0.0:
+	elif can_reach_player(offset) and attack_cooldown <= 0.0:
 		attack_player()
 		attack_cooldown = attack_interval
 
 	if not is_on_floor():
 		velocity.y -= 18.0 * delta
 
+	var t0: int = prof_lap("sense_nav", t_all)
 	apply_behavior(delta)
+	t0 = prof_lap("behavior", t0)
 	apply_separation(delta)
+	t0 = prof_lap("separation", t0)
 	apply_anticolumn(delta)
+	t0 = prof_lap("anticolumn", t0)
 	apply_lunge(delta)
+	t0 = prof_lap("lunge", t0)
 	apply_dodge(delta)
+	t0 = prof_lap("dodge", t0)
 	apply_reaction(delta)
+	t0 = prof_lap("reaction", t0)
+	velocity *= tick_scale
 	move_and_slide()
+	velocity /= tick_scale
+	t0 = prof_lap("move_and_slide", t0)
+	update_lod(delta)
+	prof_lap("visuals", t0)
+
+
+const LOD_MID_DIST: float = 18.0
+const LOD_FAR_DIST: float = 36.0
+static var lod_enabled: bool = true
+var lod_level: int = 0
+var lod_accum: float = 0.0
+var lod_capsule: MeshInstance3D
+
+
+func lod_level_for(dist: float) -> int:
+	if not lod_enabled:
+		return 0
+	if dist > LOD_FAR_DIST:
+		return 2
+	if dist > LOD_MID_DIST:
+		return 1
+	return 0
+
+
+func update_lod(delta: float) -> void:
+	var level: int = lod_level_for(global_position.distance_to(player.global_position))
+	if level != lod_level:
+		lod_level = level
+		if body_root != null:
+			body_root.visible = level < 2
+		if lod_capsule != null:
+			lod_capsule.visible = level >= 2
+	lod_accum = minf(lod_accum + delta, 0.25)
+	if lod_level == 2:
+		return
+	if lod_level == 1 and (Engine.get_physics_frames() + get_instance_id()) % 3 != 0:
+		return
+	run_visuals(lod_accum)
+	lod_accum = 0.0
+
+
+func run_visuals(step: float) -> void:
 	remove_sway()
-	animate(delta)
+	animate(step)
 	animate_joints()
-	apply_pose_effects(delta)
+	apply_pose_effects(step)
 
 
 const SEPARATION_RADIUS: float = 0.85
 const SEPARATION_PUSH: float = 1.6
+static var separation_enabled: bool = true
+static var grid_frame: int = -1
+static var grid: Dictionary = {}
+
+
+static func rebuild_grid(tree: SceneTree) -> void:
+	grid_frame = Engine.get_physics_frames()
+	grid.clear()
+	for other in tree.get_nodes_in_group("zombies"):
+		if not is_instance_valid(other) or bool(other.get("dying")):
+			continue
+		var p: Vector3 = (other as Node3D).global_position
+		var key := Vector2i(floori(p.x / SEPARATION_RADIUS), floori(p.z / SEPARATION_RADIUS))
+		if not grid.has(key):
+			grid[key] = []
+		grid[key].append([other, p])
 
 
 func apply_separation(_delta: float) -> void:
-	if dying or down_time > 0.0:
+	if not separation_enabled or dying or down_time > 0.0:
 		return
+	if grid_frame != Engine.get_physics_frames():
+		rebuild_grid(get_tree())
+	var mine: Vector3 = global_position
+	var cx: int = floori(mine.x / SEPARATION_RADIUS)
+	var cz: int = floori(mine.z / SEPARATION_RADIUS)
 	var push := Vector3.ZERO
-	for other in get_tree().get_nodes_in_group("zombies"):
-		if other == self or not is_instance_valid(other) or bool(other.get("dying")):
-			continue
-		var away: Vector3 = global_position - (other as Node3D).global_position
-		away.y = 0.0
-		var d: float = away.length()
-		if d >= SEPARATION_RADIUS:
-			continue
-		if d < 0.01:
-			away = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
-			d = 0.01
-		push += away.normalized() * (1.0 - d / SEPARATION_RADIUS)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var bucket: Array = grid.get(Vector2i(cx + dx, cz + dz), [])
+			for entry in bucket:
+				if entry[0] == self:
+					continue
+				var away: Vector3 = mine - entry[1]
+				away.y = 0.0
+				var d: float = away.length()
+				if d >= SEPARATION_RADIUS:
+					continue
+				if d < 0.01:
+					away = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
+					d = 0.01
+				push += away.normalized() * (1.0 - d / SEPARATION_RADIUS)
 	velocity.x += push.x * SEPARATION_PUSH
 	velocity.z += push.z * SEPARATION_PUSH
 
 
+const REACH_UP: float = 0.7
+const REACH_UP_CRAWL: float = 0.4
+const REACH_DOWN: float = 1.4
+
+
+func can_reach_player(offset: Vector3) -> bool:
+	var up: float = REACH_UP_CRAWL if crawling else REACH_UP
+	return offset.y < up and offset.y > -REACH_DOWN
+
+
+static var god_mode: bool = false
+
+
 func attack_player() -> void:
+	if god_mode or not can_reach_player(player.global_position - global_position):
+		return
 	var start := global_position + Vector3(0.0, 1.0, 0.0)
-	var end := player.global_position + Vector3(0.0, 1.0, 0.0)
+	var end := player.global_position + Vector3(0.0, clampf(start.y - player.global_position.y, 0.2, 1.6), 0.0)
 	var query := PhysicsRayQueryParameters3D.create(start, end)
 	query.exclude = [get_rid()]
 	query.collision_mask = 1
@@ -1227,6 +1355,60 @@ func side_is_clear(direction: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
+var avoid_scan_in: int = 0
+var avoid_cached_blocker: bool = false
+var avoid_cached_lateral: float = 0.0
+static var avoid_grid: Dictionary = {}
+static var avoid_grid_frame: int = -1
+
+
+static func rebuild_avoid_grid(tree: SceneTree) -> void:
+	avoid_grid_frame = Engine.get_physics_frames()
+	avoid_grid.clear()
+	for other in tree.get_nodes_in_group("zombies"):
+		if not is_instance_valid(other) or bool(other.get("dying")):
+			continue
+		var p: Vector3 = (other as Node3D).global_position
+		var key := Vector2i(floori(p.x / AVOID_RANGE), floori(p.z / AVOID_RANGE))
+		if not avoid_grid.has(key):
+			avoid_grid[key] = []
+		avoid_grid[key].append([other, p])
+
+
+func scan_blocker(forward: Vector3, side_vec: Vector3, my_distance: float) -> bool:
+	if avoid_grid_frame != Engine.get_physics_frames():
+		rebuild_avoid_grid(get_tree())
+	var mine: Vector3 = global_position
+	var cx: int = floori(mine.x / AVOID_RANGE)
+	var cz: int = floori(mine.z / AVOID_RANGE)
+	var found: bool = false
+	var best_dist: float = AVOID_RANGE
+	avoid_cached_lateral = 0.0
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var bucket: Array = avoid_grid.get(Vector2i(cx + dx, cz + dz), [])
+			for entry in bucket:
+				if entry[0] == self:
+					continue
+				var other_pos: Vector3 = entry[1]
+				var offset: Vector3 = other_pos - mine
+				offset.y = 0.0
+				var d: float = offset.length()
+				if d < 0.1 or d > best_dist:
+					continue
+				var along: float = offset.dot(forward)
+				if along <= 0.0 or along / d < AVOID_CONE:
+					continue
+				var other_to_player: Vector3 = player.global_position - other_pos
+				other_to_player.y = 0.0
+				if other_to_player.length() >= my_distance:
+					continue
+				found = true
+				best_dist = d
+				avoid_cached_lateral = offset.dot(side_vec)
+	return found
+
+
 func apply_anticolumn(delta: float) -> void:
 	if not is_instance_valid(player) or dying or not sees_player:
 		avoid_blend = move_toward(avoid_blend, 0.0, delta * 3.0)
@@ -1242,31 +1424,15 @@ func apply_anticolumn(delta: float) -> void:
 
 	var forward := to_player / my_distance
 	var side_vec := Vector3(-forward.z, 0.0, forward.x)
-	var blocker_found := false
-	var best_lateral := 0.0
-	var best_dist := AVOID_RANGE
-	for other in get_tree().get_nodes_in_group("zombies"):
-		if other == self or not is_instance_valid(other) or bool(other.get("dying")):
-			continue
-		var offset: Vector3 = other.global_position - global_position
-		offset.y = 0.0
-		var d := offset.length()
-		if d < 0.1 or d > best_dist:
-			continue
-		var along := offset.dot(forward)
-		if along <= 0.0 or along / d < AVOID_CONE:
-			continue
-		var other_to_player: Vector3 = player.global_position - other.global_position
-		other_to_player.y = 0.0
-		if other_to_player.length() >= my_distance:
-			continue
-		blocker_found = true
-		best_dist = d
-		best_lateral = offset.dot(side_vec)
+	avoid_scan_in -= 1
+	if avoid_scan_in <= 0:
+		avoid_scan_in = 3 + int(get_instance_id() % 3)
+		avoid_cached_blocker = scan_blocker(forward, side_vec, my_distance)
+	var blocker_found: bool = avoid_cached_blocker
 
 	if blocker_found:
-		var sign_value := -1.0 if best_lateral > 0.0 else 1.0
-		if absf(best_lateral) < 0.2:
+		var sign_value := -1.0 if avoid_cached_lateral > 0.0 else 1.0
+		if absf(avoid_cached_lateral) < 0.2:
 			sign_value = 1.0 if (get_instance_id() % 2) == 0 else -1.0
 		avoid_side = sign_value
 	avoid_blend = move_toward(avoid_blend, 1.0 if blocker_found else 0.0, delta * 4.0)
@@ -1302,7 +1468,7 @@ func start_knockdown(force: float, fallback_dir: Vector3) -> void:
 
 func apply_lunge(delta: float) -> void:
 	lunge_cooldown = maxf(0.0, lunge_cooldown - delta)
-	if not is_instance_valid(player) or dying or down_time > 0.0 or crawling or not sees_player:
+	if not is_instance_valid(player) or dying or down_time > 0.0 or crawling or not sees_player or not can_reach_player(player.global_position - global_position):
 		stall_time = 0.0
 		lunge_time = 0.0
 		return

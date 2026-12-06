@@ -26,6 +26,7 @@ var exit_marker: Label3D
 var survive_time: float = 0.0
 var hurt_audio: AudioStreamPlayer
 var last_health: float = 100.0
+var test_mode: bool = false
 
 
 func _ready() -> void:
@@ -72,6 +73,9 @@ func _ready() -> void:
 	leveling.name = "Leveling"
 	leveling.set_script(preload("res://game/combat/leveling.gd"))
 	add_child(leveling)
+	test_mode = bool(Engine.get_meta("test_mode", false))
+	if test_mode:
+		call_deferred("start_phase")
 
 
 func make_label(parent: Node, y: float, font_size: int) -> Label:
@@ -178,9 +182,10 @@ func start_phase() -> void:
 
 	phase = Phase.ACTIVE
 	survive_time = 0.0
-	remaining = TEST_DURATION
+	remaining = 5999.0 if test_mode else TEST_DURATION
 	call_deferred("build_navigation")
-	launch_signal(1)
+	if not test_mode:
+		launch_signal(1)
 
 
 func finish_phase() -> void:
@@ -294,6 +299,16 @@ func launch_signal(stage: int) -> void:
 	signal_audio.pitch_scale = 0.9 + float(stage) * 0.1
 	signal_audio.play()
 	print("Сигнал: ", stage, " | Новых врагов: ", positions.size())
+
+
+func spawn_enemy(at: Vector3) -> CharacterBody3D:
+	var enemy := CharacterBody3D.new()
+	enemy.set_script(EnemyScript)
+	enemy.set("player", player)
+	enemy.position = at
+	get_tree().current_scene.add_child(enemy)
+	enemies.append(enemy)
+	return enemy
 
 
 func setup_signal_audio() -> void:

@@ -25,6 +25,7 @@ var title: Label
 var resume_button: Button
 var restart_button: Button
 var menu_button: Button
+var test_button: Button
 var mode_option: OptionButton
 var resolution_option: OptionButton
 var aa_option: OptionButton
@@ -70,6 +71,7 @@ func build_ui() -> void:
     menu_column.add_child(title)
 
     resume_button = make_button(menu_column, on_resume)
+    test_button = make_button(menu_column, on_test_mode)
     restart_button = make_button(menu_column, on_restart)
     restart_button.text = "Начать заново"
     menu_button = make_button(menu_column, on_main_menu)
@@ -284,6 +286,7 @@ func show_pause() -> void:
 
 func show_menu_page() -> void:
     settings_open = false
+    refresh_test_button()
     menu_column.show()
     settings_column.hide()
 
@@ -323,6 +326,21 @@ func on_restart() -> void:
 
 
 func on_main_menu() -> void:
+    Engine.set_meta("test_mode", false)
+    get_tree().paused = false
+    get_tree().reload_current_scene()
+
+
+func refresh_test_button() -> void:
+    if bool(Engine.get_meta("test_mode", false)):
+        test_button.text = "Обычная игра (выйти из теста)"
+    else:
+        test_button.text = "Тестовый режим (разработка)"
+
+
+func on_test_mode() -> void:
+    Engine.set_meta("test_mode", not bool(Engine.get_meta("test_mode", false)))
+    Engine.set_meta("skip_menu", true)
     get_tree().paused = false
     get_tree().reload_current_scene()
 

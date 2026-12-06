@@ -539,3 +539,37 @@ M	weapons/pm/parts/slide.tscn
 M	weapons/pm/pm_model.tscn
 ```
  5 files changed, 185 insertions(+), 149 deletions(-)
+
+## 2026-12-06 15:49 — Сохранение 2026-12-06 15:49
+Изменено:
+```
+M	entities/player/player.gd
+M	entities/zombie/enemy.gd
+M	entities/zombie/enemy_model.tscn
+M	game/combat/combat.gd
+A	game/debug/test_mode.gd
+A	game/debug/test_mode.gd.uid
+M	game/main/main.gd
+M	game/ui/menu.gd
+A	game/ui/perf_hud.gd
+A	game/ui/perf_hud.gd.uid
+M	tools/build_pm_model.py
+A	tools/check_buildings.gd
+A	tools/check_buildings.gd.uid
+M	tools/export_models.gd
+R100	weapons/pm/tools/export_pistol_grip.gd	tools/legacy_pm/export_pistol_grip.gd
+R100	weapons/pm/tools/export_pistol_grip.gd.uid	tools/legacy_pm/export_pistol_grip.gd.uid
+R100	weapons/pm/tools/export_pistol_parts.gd	tools/legacy_pm/export_pistol_parts.gd
+R100	weapons/pm/tools/export_pistol_parts.gd.uid	tools/legacy_pm/export_pistol_parts.gd.uid
+R100	weapons/pm/tools/export_pistol_stage2.gd	tools/legacy_pm/export_pistol_stage2.gd
+R100	weapons/pm/tools/export_pistol_stage2.gd.uid	tools/legacy_pm/export_pistol_stage2.gd.uid
+M	weapons/core/weapon_controller.gd
+M	weapons/pm/parts/grip.tscn
+M	weapons/pm/parts/slide.tscn
+M	weapons/pm/pm_model.tscn
+A	world/generator/building_plan.gd
+A	world/generator/building_plan.gd.uid
+M	world/generator/street_build.gd
+M	world/generator/street_skeleton.gd
+```
+ 28 files changed, 983 insertions(+), 221 deletions(-)
