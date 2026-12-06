@@ -8,6 +8,10 @@ const EnemyScript = preload("res://entities/zombie/enemy.gd")
 var player: CharacterBody3D
 var combat: Node
 var status: Label
+var panel: PanelContainer
+var count_label: Label
+var checks: Dictionary = {}
+var saved_mouse_mode: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
 
 
 func _ready() -> void:
@@ -18,17 +22,102 @@ func _ready() -> void:
 			break
 	combat = root.get_node_or_null("Combat")
 	var layer := CanvasLayer.new()
+	layer.layer = 40
 	add_child(layer)
 	status = Label.new()
-	status.position = Vector2(20.0, 520.0)
+	status.position = Vector2(20.0, 640.0)
 	status.add_theme_font_size_override("font_size", 16)
 	status.modulate = Color(1.0, 0.9, 0.4, 0.9)
 	layer.add_child(status)
+	build_panel(layer)
+
+
+func build_panel(layer: CanvasLayer) -> void:
+	panel = PanelContainer.new()
+	panel.position = Vector2(20.0, 140.0)
+	panel.custom_minimum_size = Vector2(340.0, 0.0)
+	panel.visible = false
+	layer.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "ТЕСТОВАЯ ПАНЕЛЬ  (T - закрыть)"
+	box.add_child(title)
+	count_label = Label.new()
+	box.add_child(count_label)
+	add_toggle(box, "fly", "Полёт (Пробел вверх, Ctrl вниз, Shift быстрее)", func(on: bool) -> void: set_fly(on))
+	add_toggle(box, "god", "Бессмертие", func(on: bool) -> void: EnemyScript.god_mode = on)
+	add_toggle(box, "lod", "LOD зомби", func(on: bool) -> void: EnemyScript.lod_enabled = on)
+	add_toggle(box, "sep", "Разделение зомби", func(on: bool) -> void: EnemyScript.separation_enabled = on)
+	add_toggle(box, "tick", "Тики по дистанции", func(on: bool) -> void: EnemyScript.tick_lod_enabled = on)
+	box.add_child(HSeparator.new())
+	add_action(box, "Зомби перед собой x1", func() -> void: spawn_in_front(1))
+	add_action(box, "Зомби перед собой x5", func() -> void: spawn_in_front(SPAWN_ROW))
+	add_action(box, "Волна 1", func() -> void: launch(1))
+	add_action(box, "Волна 2", func() -> void: launch(2))
+	add_action(box, "Волна 3", func() -> void: launch(3))
+	add_action(box, "Убрать всех", clear_enemies)
+
+
+func add_toggle(box: Container, id: String, text: String, setter: Callable) -> void:
+	var check := CheckButton.new()
+	check.text = text
+	check.focus_mode = Control.FOCUS_NONE
+	check.toggled.connect(setter)
+	box.add_child(check)
+	checks[id] = check
+
+
+func add_action(box: Container, text: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(action)
+	box.add_child(button)
+
+
+func set_check(id: String, on: bool) -> void:
+	var check: CheckButton = checks.get(id)
+	if check != null:
+		check.set_pressed_no_signal(on)
+
+
+func sync_checks() -> void:
+	set_check("fly", player != null and bool(player.get("fly_mode")))
+	set_check("god", EnemyScript.god_mode)
+	set_check("lod", EnemyScript.lod_enabled)
+	set_check("sep", EnemyScript.separation_enabled)
+	set_check("tick", EnemyScript.tick_lod_enabled)
+
+
+func set_fly(on: bool) -> void:
+	if player == null:
+		return
+	if bool(player.get("fly_mode")) != on:
+		player.call("toggle_fly")
+
+
+func launch(wave: int) -> void:
+	if combat != null:
+		combat.call("launch_signal", wave)
+
+
+func toggle_panel() -> void:
+	if panel.visible:
+		panel.visible = false
+		Input.mouse_mode = saved_mouse_mode
+		return
+	saved_mouse_mode = Input.mouse_mode
+	sync_checks()
+	panel.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _process(_delta: float) -> void:
-	var flying: bool = player != null and bool(player.get("fly_mode"))
-	status.text = "ТЕСТ | полёт: %s | зомби: %d\nF3 полёт (Пробел вверх, Ctrl вниз, Shift быстрее)\nF4 зомби перед собой (Shift — пять)\nF5 / F6 / F7 волны 1 / 2 / 3\nF8 убрать всех | L LOD зомби: %s | J разделение: %s | G бессмертие: %s | T тики: %s" % ["вкл" if flying else "выкл", alive_count(), "вкл" if EnemyScript.lod_enabled else "выкл", "вкл" if EnemyScript.separation_enabled else "выкл", "вкл" if EnemyScript.god_mode else "выкл", "вкл" if EnemyScript.tick_lod_enabled else "выкл"]
+	status.text = "ТЕСТ | T - панель | зомби: %d" % alive_count()
+	if panel.visible:
+		count_label.text = "Зомби: %d" % alive_count()
 
 
 func alive_count() -> int:
@@ -44,32 +133,17 @@ func alive_count() -> int:
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or player == null or combat == null:
+	if event.physical_keycode != KEY_T or player == null:
 		return
-	var key: int = event.physical_keycode
-	if key == KEY_F3:
-		player.call("toggle_fly")
-	elif key == KEY_F4:
-		spawn_in_front(SPAWN_ROW if event.shift_pressed else 1)
-	elif key == KEY_F5:
-		combat.call("launch_signal", 1)
-	elif key == KEY_F6:
-		combat.call("launch_signal", 2)
-	elif key == KEY_F7:
-		combat.call("launch_signal", 3)
-	elif key == KEY_F8:
-		clear_enemies()
-	elif key == KEY_L:
-		EnemyScript.lod_enabled = not EnemyScript.lod_enabled
-	elif key == KEY_T:
-		EnemyScript.tick_lod_enabled = not EnemyScript.tick_lod_enabled
-	elif key == KEY_G:
-		EnemyScript.god_mode = not EnemyScript.god_mode
-	elif key == KEY_J:
-		EnemyScript.separation_enabled = not EnemyScript.separation_enabled
+	if not panel.visible and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	toggle_panel()
+	get_viewport().set_input_as_handled()
 
 
 func spawn_in_front(count: int) -> void:
+	if player == null or combat == null:
+		return
 	var forward: Vector3 = -player.global_basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
@@ -91,6 +165,8 @@ func spawn_in_front(count: int) -> void:
 
 
 func clear_enemies() -> void:
+	if combat == null:
+		return
 	var list: Array = combat.get("enemies")
 	for e in list:
 		if is_instance_valid(e):

@@ -111,15 +111,46 @@ const TICK_MID: float = 28.0
 static var tick_lod_enabled: bool = true
 var tick_skipped: int = randi() % 4
 var tick_scale: float = 1.0
+const VISUAL_STRIDE: int = 2
+const RANK_FULL: int = 40
+const RANK_HALF: int = 80
+var visual_skip: int = randi() % 2
+var visual_accum: float = 0.0
+var sep_skip: int = randi() % 2
+var sep_push: Vector2 = Vector2.ZERO
+static var rank_frame: int = -1
+static var rank_limits: Vector2 = Vector2(INF, INF)
+
+
+static func rebuild_rank(tree: SceneTree, origin: Vector3) -> void:
+	rank_frame = Engine.get_physics_frames()
+	var ds: Array = []
+	for z in tree.get_nodes_in_group("zombies"):
+		if is_instance_valid(z):
+			ds.append((z as Node3D).global_position.distance_squared_to(origin))
+	ds.sort()
+	var full: float = INF if ds.size() <= RANK_FULL else float(ds[RANK_FULL - 1])
+	var half: float = INF if ds.size() <= RANK_HALF else float(ds[RANK_HALF - 1])
+	rank_limits = Vector2(full, half)
 
 
 func tick_stride() -> int:
 	if not tick_lod_enabled or dying or down_time > 0.0 or dash_state != 0 or lunge_time > 0.0:
 		return 1
-	var d: float = global_position.distance_to(player.global_position)
-	if d <= TICK_NEAR:
-		return 1
-	return 2 if d <= TICK_MID else 4
+	if rank_frame != Engine.get_physics_frames():
+		rebuild_rank(get_tree(), player.global_position)
+	var d_sq: float = global_position.distance_squared_to(player.global_position)
+	var stride: int = 1
+	if d_sq > rank_limits.x:
+		stride = 2
+	if d_sq > rank_limits.y:
+		stride = 4
+	var d: float = sqrt(d_sq)
+	if d > TICK_MID:
+		stride = 4
+	elif d > TICK_NEAR:
+		stride = maxi(stride, 2)
+	return stride
 
 
 static var prof: Dictionary = {}
@@ -227,7 +258,16 @@ func _physics_process(delta: float) -> void:
 	var t0: int = prof_lap("sense_nav", t_all)
 	apply_behavior(delta)
 	t0 = prof_lap("behavior", t0)
-	apply_separation(delta)
+	sep_skip += 1
+	if not tick_lod_enabled or sep_skip >= 2:
+		sep_skip = 0
+		var vx0: float = velocity.x
+		var vz0: float = velocity.z
+		apply_separation(delta)
+		sep_push = Vector2(velocity.x - vx0, velocity.z - vz0)
+	else:
+		velocity.x += sep_push.x
+		velocity.z += sep_push.y
 	t0 = prof_lap("separation", t0)
 	apply_anticolumn(delta)
 	t0 = prof_lap("anticolumn", t0)
@@ -237,11 +277,18 @@ func _physics_process(delta: float) -> void:
 	t0 = prof_lap("dodge", t0)
 	apply_reaction(delta)
 	t0 = prof_lap("reaction", t0)
-	velocity *= tick_scale
-	move_and_slide()
-	velocity /= tick_scale
+	var idle: bool = tick_lod_enabled and is_on_floor() and absf(velocity.x) + absf(velocity.z) < 0.02 and absf(velocity.y) < 0.05
+	if not idle:
+		velocity *= tick_scale
+		move_and_slide()
+		velocity /= tick_scale
 	t0 = prof_lap("move_and_slide", t0)
-	update_lod(delta)
+	visual_accum += delta
+	visual_skip += 1
+	if not tick_lod_enabled or tick_scale > 1.0 or visual_skip >= VISUAL_STRIDE:
+		visual_skip = 0
+		update_lod(visual_accum)
+		visual_accum = 0.0
 	prof_lap("visuals", t0)
 
 
