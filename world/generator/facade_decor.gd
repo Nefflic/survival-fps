@@ -451,6 +451,39 @@ func snap_pair(a: Dictionary, b: Dictionary) -> int:
     return cnt
 
 
+func snap_corner(a: Dictionary, b: Dictionary) -> int:
+    var na: Vector3 = a["n"]
+    var nb: Vector3 = b["n"]
+    if absf(na.dot(nb)) > 0.2:
+        return 0
+    var ta: Vector3 = a["t"]
+    var tb: Vector3 = b["t"]
+    var den: float = ta.dot(nb)
+    if absf(den) < 0.5:
+        return 0
+    var cnt: int = 0
+    for ka in ["p0", "p1"]:
+        for kb in ["p0", "p1"]:
+            var ea: Vector3 = a[ka]
+            var eb: Vector3 = b[kb]
+            var gap: float = Vector2(ea.x - eb.x, ea.z - eb.z).length()
+            if gap > 0.4 or gap < 0.002:
+                continue
+            if absf(ea.y - eb.y) > 0.5:
+                continue
+            var sv: float = (eb - ea).dot(nb) / den
+            var jp: Vector3 = ea + ta * sv
+            if Vector2(jp.x - ea.x, jp.z - ea.z).length() > 0.4:
+                continue
+            var jb: Vector3 = eb + tb * (jp - eb).dot(tb)
+            if Vector2(jb.x - jp.x, jb.z - jp.z).length() > 0.02:
+                continue
+            a[ka] = Vector3(jp.x, ea.y, jp.z)
+            b[kb] = Vector3(jb.x, eb.y, jb.z)
+            cnt += 1
+    return cnt
+
+
 func snap_pending() -> void:
     var groups: Dictionary = {}
     for f in pending_faces:
@@ -478,6 +511,7 @@ func snap_pending() -> void:
         for i in range(fl.size()):
             for j in range(i + 1, fl.size()):
                 snaps += snap_pair(fl[i], fl[j])
+                snaps += snap_corner(fl[i], fl[j])
     var total: int = pending_faces.size()
     for f in pending_faces:
         var q0: Vector3 = f["p0"]
@@ -538,9 +572,10 @@ func add_corner_posts() -> void:
                     var h: float = minf(float(a["h"]), float(b["h"]))
                     var e: Vector3 = (ea + eb) * 0.5
                     var base_c: Color = a["c"]
-                    box_xf.append(corner_box(e, na, nb, sc, 0.0, h, -0.02))
-                    box_col.append(base_c)
-                    box_xf.append(corner_box(e, na, nb, sk, h - CORNICE_H + 0.05, CORNICE_H, -0.02))
+                    if not OS.has_environment("NOPOST"):
+                        box_xf.append(corner_box(e, na, nb, sc - 0.02, 0.0, h, 0.0))
+                        box_col.append(base_c)
+                    box_xf.append(corner_box(e, na, nb, sk - 0.02, h - CORNICE_H + 0.05, CORNICE_H, 0.0))
                     box_col.append(base_c.lightened(0.18))
                     box_xf.append(corner_box(e, na, nb, sp, 0.0, PLINTH_H, 0.0))
                     box_col.append(base_c.darkened(0.35))
