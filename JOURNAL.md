@@ -652,3 +652,43 @@ A	world/materials/cobble.gdshader
 A	world/materials/cobble.gdshader.uid
 ```
  50 files changed, 1687 insertions(+), 50 deletions(-)
+
+## 2026-12-14 23:17 — Сохранение 2026-12-14 23:17
+Изменено:
+```
+M	finger_log.txt
+A	finger_shots/2026-12-07_00-12-45_1.png.import
+A	finger_shots/2026-12-07_00-12-45_2.png.import
+A	finger_shots/2026-12-07_00-12-45_3.png.import
+A	finger_shots/2026-12-07_00-12-45_4.png.import
+A	finger_shots/2026-12-07_00-17-04_1.png.import
+A	finger_shots/2026-12-07_00-17-04_2.png.import
+A	finger_shots/2026-12-07_00-19-21_1.png.import
+A	finger_shots/2026-12-07_00-19-21_2.png.import
+A	finger_shots/2026-12-07_00-19-21_3.png.import
+A	finger_shots/2026-12-07_00-23-46_1.png.import
+A	finger_shots/2026-12-07_00-23-46_2.png.import
+A	finger_shots/2026-12-07_00-23-46_3.png.import
+A	finger_shots/2026-12-07_00-28-47_1.png.import
+A	finger_shots/2026-12-07_00-28-47_2.png.import
+A	finger_shots/2026-12-07_00-28-47_3.png.import
+A	finger_shots/2026-12-07_00-45-24_1.png
+A	finger_shots/2026-12-07_00-45-24_1.png.import
+A	finger_shots/2026-12-07_00-45-24_2.png
+A	finger_shots/2026-12-07_00-45-24_2.png.import
+A	finger_shots/2026-12-07_00-45-24_3.png
+A	finger_shots/2026-12-07_00-45-24_3.png.import
+A	finger_shots/2026-12-07_00-45-24_4.png
+A	finger_shots/2026-12-07_00-45-24_4.png.import
+A	finger_shots/2026-12-07_00-45-24_5.png
+A	finger_shots/2026-12-07_00-45-24_5.png.import
+A	finger_shots/2026-12-07_00-45-24_6.png
+A	finger_shots/2026-12-07_00-45-24_6.png.import
+A	finger_shots/2026-12-07_00-45-24_7.png
+A	finger_shots/2026-12-07_00-45-24_7.png.import
+M	game/debug/finger.gd
+M	world/generator/facade_decor.gd
+M	world/generator/grid_generator.gd
+M	world/generator/street_build.gd
+```
+ 34 files changed, 2480 insertions(+), 105 deletions(-)

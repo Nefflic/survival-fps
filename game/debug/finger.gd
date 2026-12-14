@@ -3,12 +3,18 @@ extends Node
 const SB = preload("res://world/generator/street_build.gd")
 const CELL_SIZE := 12.0
 const START_X := 4
+const MAX_AREA := 16
 const WEAPON_WORDS := ["pistol", "weapon", "gun", "viewmodel", "arms", "rifle", "shotgun", "carbine", "smg"]
 
 var marks: Array = []
 var nodes: Array = []
 var hud: Label
 var finger_mode: bool = false
+var area_mode: bool = false
+var area_has_a: bool = false
+var area_a: Vector2i = Vector2i.ZERO
+var area_pa: Vector3 = Vector3.ZERO
+var area_nodes: Array = []
 var hand: Node3D = null
 var hidden_nodes: Array = []
 var last_toggle: int = 0
@@ -22,8 +28,12 @@ var note_edit: LineEdit = null
 var note_idx: int = -1
 var session_id: String = Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
 var log_path: String = ""
-var shot_dir: String = ""
 var log_prefix: String = ""
+var fcross: CanvasLayer = null
+var cross_hidden: bool = false
+var tri_cache: Dictionary = {}
+var wcross: Control = null
+var wcross_hidden: bool = false
 
 
 func _ready() -> void:
@@ -31,9 +41,6 @@ func _ready() -> void:
     process_priority = 1000
     var root_dir: String = ProjectSettings.globalize_path("res://")
     log_path = root_dir.path_join("finger_log.txt")
-    shot_dir = root_dir.path_join("finger_shots")
-    if FileAccess.file_exists(log_path):
-        log_prefix = ""
     var layer := CanvasLayer.new()
     layer.layer = 100
     add_child(layer)
@@ -59,8 +66,96 @@ func _exit_tree() -> void:
     write_out()
 
 
+func find_weapon_cross() -> Control:
+    var cam := get_viewport().get_camera_3d()
+    if cam == null:
+        return null
+    var c: Vector2 = get_viewport().get_visible_rect().size * 0.5
+    var stack: Array = [cam]
+    while not stack.is_empty():
+        var nd: Node = stack.pop_back()
+        for ch in nd.get_children():
+            stack.append(ch)
+        if nd is Control:
+            var ct: Control = nd
+            var r: Rect2 = ct.get_global_rect()
+            if r.size.x >= 4.0 and r.size.x <= 40.0 and r.size.y >= 4.0 and r.size.y <= 40.0 and ct.get_child_count() >= 2 and r.grow(30.0).has_point(c):
+                return ct
+    return null
+
+
+func update_cross(on: bool) -> void:
+    if fcross == null:
+        fcross = CanvasLayer.new()
+        fcross.name = "FingerCross"
+        fcross.layer = 100
+        add_child(fcross)
+        var root := Control.new()
+        root.set_anchors_preset(Control.PRESET_FULL_RECT)
+        root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        fcross.add_child(root)
+        var specs: Array = [
+            [Vector2(12, 4), Color(0, 0, 0, 0.9)],
+            [Vector2(4, 12), Color(0, 0, 0, 0.9)],
+            [Vector2(8, 2), Color(1.0, 0.9, 0.1)],
+            [Vector2(2, 8), Color(1.0, 0.9, 0.1)],
+        ]
+        for sp in specs:
+            var sz: Vector2 = sp[0]
+            var r := ColorRect.new()
+            r.color = sp[1]
+            r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+            r.anchor_left = 0.5
+            r.anchor_right = 0.5
+            r.anchor_top = 0.5
+            r.anchor_bottom = 0.5
+            r.offset_left = -sz.x * 0.5
+            r.offset_right = sz.x * 0.5
+            r.offset_top = -sz.y * 0.5
+            r.offset_bottom = sz.y * 0.5
+            root.add_child(r)
+    fcross.visible = on
+    for gc in get_tree().get_nodes_in_group("crosshair"):
+        if gc is CanvasItem:
+            if on:
+                gc.modulate.a = 0.15
+                cross_hidden = true
+            elif cross_hidden:
+                gc.modulate.a = 1.0
+    if on:
+        if wcross == null or not is_instance_valid(wcross):
+            wcross = find_weapon_cross()
+        if wcross != null:
+            wcross.modulate.a = 0.0
+            wcross_hidden = true
+    elif wcross_hidden:
+        if wcross != null and is_instance_valid(wcross):
+            wcross.modulate.a = 1.0
+        wcross_hidden = false
+    if not on:
+        cross_hidden = false
+
+
 func refresh_hud() -> void:
-    hud.text = "ПАЛЕЦ: меток %d | ЛКМ - поставить, ПКМ - убрать, СКМ - вернуть, 0 - выйти" % marks.size()
+    if area_mode:
+        var which: String = "B" if area_has_a else "A"
+        hud.text = "ОБЛАСТЬ: ЛКМ - угол %s, ПКМ - отмена угла/метки, V - обычный режим, 0 - выйти" % which
+    else:
+        hud.text = "ПАЛЕЦ: меток %d | ЛКМ - поставить, ПКМ - убрать, СКМ - вернуть, V - область, 0 - выйти" % marks.size()
+
+
+func flash(msg: String) -> void:
+    hud.text = "ПАЛЕЦ: " + msg
+    await get_tree().create_timer(1.5, true).timeout
+    refresh_hud()
+
+
+func reset_area() -> void:
+    for nd in area_nodes:
+        if is_instance_valid(nd):
+            nd.queue_free()
+    area_nodes.clear()
+    area_has_a = false
 
 
 func _input(event: InputEvent) -> void:
@@ -71,11 +166,19 @@ func _input(event: InputEvent) -> void:
         return
     if finger_mode and is_weapon_switch(event):
         finger_mode = false
+        area_mode = false
+        reset_area()
         hud.visible = false
         print("FINGER off (weapon)")
         exit_for_weapon_switch()
         return
     if event is InputEventKey and event.pressed and not event.echo:
+        if finger_mode and event.keycode == KEY_V:
+            area_mode = not area_mode
+            reset_area()
+            refresh_hud()
+            get_viewport().set_input_as_handled()
+            return
         if event.keycode == KEY_0 or event.keycode == KEY_KP_0:
             var now: int = Time.get_ticks_msec()
             if now - last_toggle > 250:
@@ -88,11 +191,18 @@ func _input(event: InputEvent) -> void:
     if event is InputEventMouseButton:
         if event.button_index == MOUSE_BUTTON_LEFT:
             if event.pressed:
-                mark()
+                if area_mode:
+                    area_click()
+                else:
+                    mark()
             get_viewport().set_input_as_handled()
         elif event.button_index == MOUSE_BUTTON_RIGHT:
             if event.pressed:
-                undo()
+                if area_has_a:
+                    reset_area()
+                    refresh_hud()
+                else:
+                    undo()
             get_viewport().set_input_as_handled()
         elif event.button_index == MOUSE_BUTTON_MIDDLE:
             if event.pressed:
@@ -107,6 +217,7 @@ func _process(_delta: float) -> void:
         hand.visible = captured
         if cam != null:
             hand.global_transform = cam.global_transform * hand_local()
+    update_cross(finger_mode and captured)
     if finger_mode:
         if cam != null:
             cam.fov = saved_fov
@@ -142,7 +253,10 @@ func toggle() -> void:
         lock_view()
         build_hand()
         hide_weapons()
+        refresh_hud()
     else:
+        area_mode = false
+        reset_area()
         leave_finger(true)
 
 
@@ -279,6 +393,18 @@ func seed_info() -> String:
         for mk in t.get_meta_list():
             if String(mk).to_lower().contains("seed"):
                 parts.append("%s meta %s=%s" % [t.name, mk, str(t.get_meta(mk))])
+    var gg: Object = find_gen()
+    if gg != null:
+        for pr2 in gg.get_property_list():
+            var nm2: String = String(pr2["name"])
+            if nm2.to_lower().contains("seed"):
+                parts.append("gen.%s=%s" % [nm2, str(gg.get(nm2))])
+        var rr: Variant = gg.get("rng")
+        if rr is RandomNumberGenerator:
+            parts.append("gen.rng.seed=%s" % [str((rr as RandomNumberGenerator).seed)])
+        for mk2 in gg.get_meta_list():
+            if String(mk2).to_lower().contains("seed"):
+                parts.append("gen meta %s=%s" % [mk2, str(gg.get_meta(mk2))])
     return "СИД: " + " | ".join(parts)
 
 
@@ -307,8 +433,8 @@ func undo() -> void:
     var txt: String = String(marks.pop_back())
     var pp: Vector3 = pts.pop_back()
     trash.append({"text": txt, "pt": pp})
-    var pair: Array = nodes.pop_back()
-    for nd in pair:
+    var group: Array = nodes.pop_back()
+    for nd in group:
         if is_instance_valid(nd):
             nd.queue_free()
     refresh_hud()
@@ -321,10 +447,11 @@ func restore_mark() -> void:
     var d: Dictionary = trash.pop_back()
     var n: int = marks.size() + 1
     var txt: String = String(d["text"])
+    var word: String = "ОБЛАСТЬ" if txt.begins_with("=== ОБЛАСТЬ") else "МЕТКА"
     var nl: int = txt.find("\n")
     if nl >= 0:
-        txt = "=== МЕТКА %d ===" % n + txt.substr(nl)
-    txt += "\n(метка восстановлена после удаления)"
+        txt = "=== %s %d ===" % [word, n] + txt.substr(nl)
+    txt += "\n(метка восстановлена после удаления, без обводки)"
     marks.append(txt)
     pts.append(d["pt"])
     nodes.append(make_marker(d["pt"], n))
@@ -332,7 +459,22 @@ func restore_mark() -> void:
     write_out()
 
 
-func make_marker(pt: Vector3, n: int) -> Array:
+func make_label(pos: Vector3, text: String) -> Label3D:
+    var lb := Label3D.new()
+    lb.text = text
+    lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    lb.no_depth_test = true
+    lb.pixel_size = 0.004
+    lb.font_size = 96
+    lb.modulate = Color(1, 0.1, 0.1)
+    lb.name = "finger_label"
+    lb.top_level = true
+    add_child(lb)
+    lb.global_position = pos
+    return lb
+
+
+func make_marker(pt: Vector3, n: int, label_text: String = "") -> Array:
     var sph := MeshInstance3D.new()
     var sm := SphereMesh.new()
     sm.radius = 0.1
@@ -347,74 +489,439 @@ func make_marker(pt: Vector3, n: int) -> Array:
     sph.top_level = true
     add_child(sph)
     sph.global_position = pt
-    var lb := Label3D.new()
-    lb.text = str(n)
-    lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-    lb.no_depth_test = true
-    lb.pixel_size = 0.004
-    lb.font_size = 96
-    lb.modulate = Color(1, 0.1, 0.1)
-    lb.name = "finger_label"
-    lb.top_level = true
-    add_child(lb)
-    lb.global_position = pt + Vector3(0.0, 0.3, 0.0)
+    var txt: String = label_text if label_text != "" else str(n)
+    var lb: Label3D = make_label(pt + Vector3(0.0, 0.3, 0.0), txt)
     return [sph, lb]
 
 
-func mark() -> void:
+func wire_box(xf: Transform3D, size: Vector3, color: Color) -> MeshInstance3D:
+    var im := ImmediateMesh.new()
+    var h: Vector3 = size * 0.5
+    var corners: Array = []
+    for i in range(8):
+        corners.append(Vector3(h.x if (i & 1) != 0 else -h.x, h.y if (i & 2) != 0 else -h.y, h.z if (i & 4) != 0 else -h.z))
+    im.surface_begin(Mesh.PRIMITIVE_LINES)
+    for i in range(8):
+        for b in [1, 2, 4]:
+            if (i & b) == 0:
+                im.surface_add_vertex(corners[i])
+                im.surface_add_vertex(corners[i | b])
+    im.surface_end()
+    var mt := StandardMaterial3D.new()
+    mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mt.albedo_color = color
+    mt.no_depth_test = true
+    var mi := MeshInstance3D.new()
+    mi.mesh = im
+    mi.material_override = mt
+    mi.name = "finger_outline"
+    mi.top_level = true
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(mi)
+    mi.global_transform = xf
+    return mi
+
+
+func cell_height(g: Object, c: Vector2i) -> float:
+    if g != null and SB.has_building(g, c):
+        return maxf(float(SB.building_look(g, c)["height"]), 0.3)
+    return 0.3
+
+
+func cell_wire(g: Object, c: Vector2i, color: Color) -> MeshInstance3D:
+    var h: float = cell_height(g, c)
+    var ctr := Vector3(float(c.x - START_X) * CELL_SIZE, h * 0.5, -float(c.y) * CELL_SIZE)
+    return wire_box(Transform3D(Basis.IDENTITY, ctr), Vector3(CELL_SIZE, h, CELL_SIZE), color)
+
+
+func shape_wire(shp: CollisionShape3D, color: Color) -> MeshInstance3D:
+    var sh: Shape3D = shp.shape
+    if sh == null:
+        return null
+    var ab := AABB(Vector3(-0.5, -0.5, -0.5), Vector3.ONE)
+    if sh is BoxShape3D:
+        var s: Vector3 = (sh as BoxShape3D).size
+        ab = AABB(-s * 0.5, s)
+    else:
+        var dm: Mesh = sh.get_debug_mesh()
+        if dm == null:
+            return null
+        ab = dm.get_aabb()
+    var xf: Transform3D = shp.global_transform * Transform3D(Basis.IDENTITY, ab.get_center())
+    return wire_box(xf, ab.size, color)
+
+
+func ignore_collider(col: Object) -> bool:
+    if col is CharacterBody3D:
+        return true
+    if col is Node:
+        var nm: String = String((col as Node).name)
+        if nm.begins_with("finger") or weapon_like(nm):
+            return true
+    return false
+
+
+func mesh_ray_hit(origin: Vector3, dir: Vector3) -> Dictionary:
+    var cam := get_viewport().get_camera_3d()
+    var best: Dictionary = {}
+    var best_d: float = 400.0
+    var n_mesh: int = 0
+    var n_aabb: int = 0
+    var classes: Dictionary = {}
+    var stack: Array = [get_tree().root]
+    while not stack.is_empty():
+        var nd: Node = stack.pop_back()
+        if nd == self or (cam != null and nd == cam):
+            continue
+        for ch in nd.get_children():
+            stack.append(ch)
+        if not (nd is MeshInstance3D):
+            continue
+        var mi: MeshInstance3D = nd
+        if mi.mesh == null or mi.mesh is ImmediateMesh or not mi.is_visible_in_tree():
+            continue
+        n_mesh += 1
+        var cn: String = mi.mesh.get_class()
+        classes[cn] = int(classes.get(cn, 0)) + 1
+        var inv: Transform3D = mi.global_transform.affine_inverse()
+        var from_l: Vector3 = inv * origin
+        var dir_l: Vector3 = (inv.basis * dir).normalized()
+        var box: AABB = mi.mesh.get_aabb().grow(0.05)
+        if not box.has_point(from_l) and box.intersects_ray(from_l, dir_l) == null:
+            continue
+        n_aabb += 1
+        var iid: int = mi.get_instance_id()
+        if not tri_cache.has(iid):
+            tri_cache[iid] = mi.mesh.generate_triangle_mesh()
+        var tm: TriangleMesh = tri_cache[iid]
+        if tm == null:
+            continue
+        var r: Dictionary = tm.intersect_ray(from_l, dir_l)
+        if r.is_empty():
+            continue
+        var pos_g: Vector3 = mi.global_transform * (r["position"] as Vector3)
+        var d: float = origin.distance_to(pos_g)
+        if d < best_d:
+            var nrm_g: Vector3 = (mi.global_transform.basis * (r["normal"] as Vector3)).normalized()
+            if nrm_g.dot(dir) > 0.0:
+                nrm_g = -nrm_g
+            best_d = d
+            best = {"position": pos_g, "normal": nrm_g, "collider": mi, "shape": 0, "rid": RID()}
+    print("RAYMESH мешей=", n_mesh, " по AABB=", n_aabb, " классы=", classes, " попадание=", (best["collider"] as Node).get_path() if not best.is_empty() else "нет")
+    return best
+
+
+func ray_hit(cam: Camera3D) -> Dictionary:
     var vp := get_viewport()
-    var cam := vp.get_camera_3d()
-    if cam == null:
-        return
     var center := vp.get_visible_rect().size * 0.5
     var origin := cam.project_ray_origin(center)
     var dir := cam.project_ray_normal(center)
-    var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * 200.0)
-    var hit: Dictionary = cam.get_world_3d().direct_space_state.intersect_ray(q)
+    var space := cam.get_world_3d().direct_space_state
+    var excl: Array[RID] = []
+    for k in range(16):
+        var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * 200.0)
+        q.collide_with_areas = false
+        q.collide_with_bodies = true
+        q.exclude = excl
+        var hit: Dictionary = space.intersect_ray(q)
+        if hit.is_empty():
+            return mesh_ray_hit(origin, dir)
+        if ignore_collider(hit["collider"]):
+            excl.append(hit["rid"])
+            continue
+        return hit
+    return {}
+
+
+func cross_debug() -> void:
+    var c: Vector2 = get_viewport().get_visible_rect().size * 0.5
+    var stack: Array = [get_tree().root]
+    while not stack.is_empty():
+        var nd: Node = stack.pop_back()
+        for ch in nd.get_children():
+            stack.append(ch)
+        if nd is Control:
+            var ct: Control = nd
+            if not ct.is_visible_in_tree():
+                continue
+            var r: Rect2 = ct.get_global_rect()
+            if r.size.x > 200.0 or r.size.y > 200.0:
+                continue
+            if r.grow(40.0).has_point(c):
+                print("CROSSDBG ", ct.get_path(), " cls=", ct.get_class(), " rect=", r, " mod=", ct.modulate, " groups=", ct.get_groups())
+        elif nd is Sprite3D or nd is Label3D:
+            var n3: Node3D = nd
+            if n3.is_visible_in_tree():
+                print("CROSS3D ", n3.get_path(), " pos=", n3.global_position)
+
+
+func ray_debug(cam: Camera3D) -> void:
+    var center := get_viewport().get_visible_rect().size * 0.5
+    var o := cam.project_ray_origin(center)
+    var d := cam.project_ray_normal(center)
+    var space := cam.get_world_3d().direct_space_state
+    var q1 := PhysicsRayQueryParameters3D.create(o, o + d * 400.0)
+    var h1: Dictionary = space.intersect_ray(q1)
+    var q2 := PhysicsRayQueryParameters3D.create(o, o + d * 400.0)
+    q2.hit_from_inside = true
+    q2.hit_back_faces = true
+    q2.collide_with_areas = true
+    var h2: Dictionary = space.intersect_ray(q2)
+    print("RAYDBG o=", o, " d=", d, " vp=", get_viewport().get_visible_rect().size, " fov=", cam.fov)
+    print("RAYDBG обычный: ", str(h1.get("collider", null)), " pos=", h1.get("position", null), " норм=", h1.get("normal", null))
+    print("RAYDBG с внутренними/задними: ", str(h2.get("collider", null)), " pos=", h2.get("position", null), " норм=", h2.get("normal", null))
+
+
+func mark() -> void:
+    var cam := get_viewport().get_camera_3d()
+    if cam == null:
+        return
+    var hit: Dictionary = ray_hit(cam)
+    if hit.is_empty():
+        ray_debug(cam)
+        cross_debug()
+        flash("нет попадания в объект, метка не поставлена")
+        return
+    var pt: Vector3 = hit["position"]
+    var nrm: Vector3 = hit["normal"]
+    var col: Node = hit["collider"]
     var n: int = marks.size() + 1
-    var shot_name: String = "%s_%d.png" % [session_id, n]
+    var g: Object = find_gen()
+    var cx: int = roundi(pt.x / CELL_SIZE) + START_X
+    var cy: int = roundi(-pt.z / CELL_SIZE)
+    var lx: float = pt.x - float(cx - START_X) * CELL_SIZE
+    var lz: float = pt.z + float(cy) * CELL_SIZE
     var L: Array = []
     L.append("=== МЕТКА %d ===" % n)
-    L.append("КАМЕРА: pos=%s dir=%s" % [origin, dir])
-    L.append("СКРИНШОТ: finger_shots/%s" % shot_name)
-    var pt: Vector3 = origin + dir * 3.0
-    if hit.is_empty():
-        L.append("ЛУЧ: ничего не задел")
-    else:
-        pt = hit["position"]
-        var col: Node = hit["collider"]
-        var cx: int = roundi(pt.x / CELL_SIZE) + START_X
-        var cy: int = roundi(-pt.z / CELL_SIZE)
-        var lx: float = pt.x - float(cx - START_X) * CELL_SIZE
-        var lz: float = pt.z + float(cy) * CELL_SIZE
-        L.append("МЕСТО: точка=%s нормаль=%s" % [pt, hit["normal"]])
-        L.append("МЕСТО: клетка сетки=(%d,%d) локально x=%.2f z=%.2f (края +-6)" % [cx, cy, lx, lz])
-        cell_info(L, pt, hit["normal"])
-        L.append("ОБЪЕКТ: коллайдер=%s класс=%s" % [col.get_path(), col.get_class()])
-        if col is CollisionObject3D:
-            L.append("  layer=%d mask=%d" % [col.collision_layer, col.collision_mask])
-        for ch in col.get_children():
-            if ch is CollisionShape3D and ch.shape != null:
-                if ch.shape is BoxShape3D:
-                    var bx: BoxShape3D = ch.shape
-                    var lp: Vector3 = ch.global_transform.affine_inverse() * pt
-                    var h: Vector3 = bx.size * 0.5 + Vector3(0.15, 0.15, 0.15)
-                    if absf(lp.x) <= h.x and absf(lp.y) <= h.y and absf(lp.z) <= h.z:
-                        L.append("  shape Box size=%s центр=%s" % [bx.size, ch.global_position])
-                else:
-                    L.append("  shape %s центр=%s" % [ch.shape.get_class(), ch.global_position])
-        L.append("ВИДИМЫЕ МЕШИ в точке:")
-        scan(get_tree().root, pt, L)
+    L.append("МЕСТО: точка=%s нормаль=%s" % [pt, nrm])
+    L.append("МЕСТО: клетка сетки=(%d,%d) локально x=%.2f z=%.2f (края +-6)" % [cx, cy, lx, lz])
+    cell_info(L, pt, nrm)
+    L.append("ОБЪЕКТ: коллайдер=%s класс=%s" % [col.get_path(), col.get_class()])
+    var shp_node: CollisionShape3D = null
+    if col is CollisionObject3D:
+        var co: CollisionObject3D = col
+        L.append("  layer=%d mask=%d" % [co.collision_layer, co.collision_mask])
+        var oid: int = co.shape_find_owner(int(hit["shape"]))
+        if oid >= 0:
+            shp_node = co.shape_owner_get_owner(oid) as CollisionShape3D
+    if shp_node != null and shp_node.shape != null:
+        if shp_node.shape is BoxShape3D:
+            L.append("  форма Box size=%s центр=%s" % [(shp_node.shape as BoxShape3D).size, shp_node.global_position])
+        else:
+            L.append("  форма %s центр=%s" % [shp_node.shape.get_class(), shp_node.global_position])
+    L.append("ВИДИМЫЕ МЕШИ в точке:")
+    scan(get_tree().root, pt, L)
+    var oc: Vector2i = cell_of(pt - nrm * 0.8)
+    var is_roof: bool = false
+    var wall_h: float = 0.0
+    if g != null and g.get("skind") != null and SB.has_building(g, oc):
+        wall_h = float(SB.building_look(g, oc)["height"])
+        is_roof = pt.y > wall_h - 0.05 and absf(nrm.y) > 0.1
+    var bcells: Array = []
+    if is_roof:
+        bcells = building_cells(g, oc)
+        var cs_txt: Array = []
+        for bc in bcells:
+            cs_txt.append("(%d,%d)" % [bc.x, bc.y])
+        L.append("ЧАСТЬ: крыша/карниз здания id=%s, верх стены=%.2f, y попадания=%.2f, клетки здания=%s" % [SB.building_id_of(g, oc), wall_h, pt.y, ", ".join(cs_txt)])
     marks.append("\n".join(L))
     pts.append(pt)
-
-    nodes.append(make_marker(pt, n))
+    var group: Array = make_marker(pt, n)
+    if is_roof:
+        var ro: MeshInstance3D = roof_outline(g, oc, wall_h, bcells)
+        if ro != null:
+            group.append(ro)
+    else:
+        group.append(cell_wire(g, oc, Color(1.0, 0.9, 0.1)))
+        if shp_node != null and not (shp_node.shape is ConcavePolygonShape3D):
+            var sw: MeshInstance3D = shape_wire(shp_node, Color(0.1, 0.9, 1.0))
+            if sw != null:
+                group.append(sw)
+    nodes.append(group)
     refresh_hud()
     write_out()
-    await RenderingServer.frame_post_draw
-    DirAccess.make_dir_recursive_absolute(shot_dir)
-    var img: Image = vp.get_texture().get_image()
-    img.save_png(shot_dir.path_join(shot_name))
+    begin_note(n - 1)
+
+
+func building_cells(g: Object, oc: Vector2i) -> Array:
+    var out: Array = []
+    var id: int = SB.building_id_of(g, oc)
+    for dx in range(-8, 9):
+        for dy in range(-8, 9):
+            var c: Vector2i = oc + Vector2i(dx, dy)
+            if SB.has_building(g, c) and SB.building_id_of(g, c) == id:
+                out.append(c)
+    return out
+
+
+func qkey(p: Vector3) -> String:
+    return "%d,%d,%d" % [roundi(p.x * 100.0), roundi(p.y * 100.0), roundi(p.z * 100.0)]
+
+
+func roof_outline(g: Object, oc: Vector2i, wall_h: float, bcells: Array) -> MeshInstance3D:
+    var bset: Dictionary = {}
+    for bc0 in bcells:
+        bset[bc0] = true
+    var y_lo: float = wall_h - 0.05
+    var y_hi: float = wall_h + SB.ROOF_CAP + 0.1
+    var edges: Dictionary = {}
+    for body in get_tree().root.find_children("PrismCollision", "StaticBody3D", true, false):
+        for ch in body.get_children():
+            if not (ch is CollisionShape3D):
+                continue
+            var cs: CollisionShape3D = ch
+            if not (cs.shape is ConcavePolygonShape3D):
+                continue
+            var faces: PackedVector3Array = (cs.shape as ConcavePolygonShape3D).get_faces()
+            var xf: Transform3D = cs.global_transform
+            var i: int = 0
+            while i + 2 < faces.size():
+                var a: Vector3 = xf * faces[i]
+                var b: Vector3 = xf * faces[i + 1]
+                var c3: Vector3 = xf * faces[i + 2]
+                i += 3
+                var ymin: float = minf(a.y, minf(b.y, c3.y))
+                var ymax: float = maxf(a.y, maxf(b.y, c3.y))
+                if ymin < y_lo or ymax > y_hi:
+                    continue
+                var cen: Vector3 = (a + b + c3) / 3.0
+                var cc: Vector2i = cell_of(cen)
+                if not bset.has(cc):
+                    if SB.has_building(g, cc):
+                        continue
+                    var near: bool = false
+                    for bc in bcells:
+                        var dxx: float = absf(cen.x - float(bc.x - START_X) * CELL_SIZE)
+                        var dzz: float = absf(cen.z + float(bc.y) * CELL_SIZE)
+                        if dxx <= 7.3 and dzz <= 7.3:
+                            near = true
+                            break
+                    if not near:
+                        continue
+                var nn: Vector3 = (b - a).cross(c3 - a)
+                if nn.length_squared() < 0.0000001:
+                    continue
+                nn = nn.normalized()
+                if nn.y < 0.0:
+                    nn = -nn
+                var pairs: Array = [[a, b], [b, c3], [c3, a]]
+                for pr in pairs:
+                    var p0: Vector3 = pr[0]
+                    var p1: Vector3 = pr[1]
+                    var k0: String = qkey(p0)
+                    var k1: String = qkey(p1)
+                    var ekey: String = (k0 + "|" + k1) if k0 < k1 else (k1 + "|" + k0)
+                    if not edges.has(ekey):
+                        edges[ekey] = {"a": p0, "b": p1, "ns": []}
+                    (edges[ekey]["ns"] as Array).append(nn)
+    var segs: Array = []
+    for skey in edges.keys():
+        var e: Dictionary = edges[skey]
+        var ns: Array = e["ns"]
+        var show: bool = ns.size() == 1
+        if not show:
+            for u in range(ns.size()):
+                for w in range(u + 1, ns.size()):
+                    if (ns[u] as Vector3).dot(ns[w] as Vector3) < 0.99:
+                        show = true
+        if show:
+            segs.append(e)
+    if segs.is_empty():
+        return null
+    var im := ImmediateMesh.new()
+    im.surface_begin(Mesh.PRIMITIVE_LINES)
+    for sg in segs:
+        im.surface_add_vertex((sg["a"] as Vector3) + Vector3(0.0, 0.03, 0.0))
+        im.surface_add_vertex((sg["b"] as Vector3) + Vector3(0.0, 0.03, 0.0))
+    im.surface_end()
+    var mt := StandardMaterial3D.new()
+    mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mt.albedo_color = Color(1.0, 0.5, 0.1)
+    mt.no_depth_test = true
+    var mi := MeshInstance3D.new()
+    mi.mesh = im
+    mi.material_override = mt
+    mi.name = "finger_outline"
+    mi.top_level = true
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(mi)
+    mi.global_transform = Transform3D.IDENTITY
+    return mi
+
+
+func area_click() -> void:
+    var cam := get_viewport().get_camera_3d()
+    if cam == null:
+        return
+    var hit: Dictionary = ray_hit(cam)
+    if hit.is_empty():
+        flash("нет попадания в объект, угол не поставлен")
+        return
+    var pt: Vector3 = hit["position"]
+    var nrm: Vector3 = hit["normal"]
+    var cell: Vector2i = cell_of(pt - nrm * 0.8)
+    if not area_has_a:
+        area_a = cell
+        area_pa = pt
+        area_has_a = true
+        area_nodes = make_marker(pt, 0, "A")
+        refresh_hud()
+        return
+    var x0: int = mini(area_a.x, cell.x)
+    var x1: int = maxi(area_a.x, cell.x)
+    var y0: int = mini(area_a.y, cell.y)
+    var y1: int = maxi(area_a.y, cell.y)
+    if x1 - x0 + 1 > MAX_AREA or y1 - y0 + 1 > MAX_AREA:
+        flash("область больше %dx%d клеток, выбери второй угол ближе" % [MAX_AREA, MAX_AREA])
+        return
+    var g: Object = find_gen()
+    var n: int = marks.size() + 1
+    var L: Array = []
+    L.append("=== ОБЛАСТЬ %d ===" % n)
+    L.append("УГЛЫ: A=%s клетка=(%d,%d) | B=%s клетка=(%d,%d)" % [area_pa, area_a.x, area_a.y, pt, cell.x, cell.y])
+    L.append("КЛЕТКИ: x=%d..%d y=%d..%d (%dx%d)" % [x0, x1, y0, y1, x1 - x0 + 1, y1 - y0 + 1])
+    var hmax: float = 1.0
+    if g == null or g.get("skind") == null:
+        L.append("КЛЕТКИ: генератор с skind не найден")
+    else:
+        L.append("КАРТА (строки: y от большего к меньшему, столбцы: x слева направо):")
+        for y in range(y1, y0 - 1, -1):
+            var row: String = ""
+            for x in range(x0, x1 + 1):
+                var gl: String = SB.glyph_of(g, Vector2i(x, y))
+                row += gl if gl != "" else "."
+            L.append("  y=%d  %s" % [y, row])
+        var bmap: Dictionary = {}
+        L.append("КЛЕТКИ ПОДРОБНО:")
+        for y in range(y1, y0 - 1, -1):
+            for x in range(x0, x1 + 1):
+                var c := Vector2i(x, y)
+                var skind: String = String((g.get("skind") as Dictionary).get(c, ""))
+                if skind == "" and not SB.has_building(g, c):
+                    continue
+                L.append("  " + describe_cell(g, c))
+                if SB.has_building(g, c):
+                    var bid: int = SB.building_id_of(g, c)
+                    var lk: Dictionary = SB.building_look(g, c)
+                    hmax = maxf(hmax, float(lk["height"]))
+                    if not bmap.has(bid):
+                        bmap[bid] = {"cells": [], "h": lk["height"], "col": lk["color"]}
+                    (bmap[bid]["cells"] as Array).append("(%d,%d)" % [x, y])
+        L.append("ЗДАНИЯ В ОБЛАСТИ:")
+        for bid in bmap.keys():
+            L.append("  id=%s высота=%s цвет=%s клетки=%s" % [bid, bmap[bid]["h"], bmap[bid]["col"], ", ".join(bmap[bid]["cells"])])
+    marks.append("\n".join(L))
+    var wcx: float = (float(x0 + x1) * 0.5 - float(START_X)) * CELL_SIZE
+    var wcz: float = -(float(y0 + y1) * 0.5) * CELL_SIZE
+    var center := Vector3(wcx, hmax * 0.5, wcz)
+    pts.append(Vector3(wcx, hmax, wcz))
+    var size := Vector3(float(x1 - x0 + 1) * CELL_SIZE, hmax, float(y1 - y0 + 1) * CELL_SIZE)
+    var wire: MeshInstance3D = wire_box(Transform3D(Basis.IDENTITY, center), size, Color(1.0, 0.9, 0.1))
+    var lb: Label3D = make_label(Vector3(wcx, hmax + 1.0, wcz), "область %d" % n)
+    reset_area()
+    nodes.append([wire, lb])
+    refresh_hud()
+    write_out()
     begin_note(n - 1)
 
 
@@ -459,7 +966,7 @@ func cell_info(L: Array, pt: Vector3, nrm: Vector3) -> void:
         L.append("КЛЕТКИ: генератор с skind не найден")
         return
     L.append("КЛЕТКА перед гранью: " + describe_cell(g, cell_of(pt + nrm * 0.3)))
-    L.append("КЛЕТКА за гранью: " + describe_cell(g, cell_of(pt - nrm * 0.3)))
+    L.append("КЛЕТКА за гранью: " + describe_cell(g, cell_of(pt - nrm * 0.8)))
 
 
 func scan(node: Node, pt: Vector3, L: Array) -> void:

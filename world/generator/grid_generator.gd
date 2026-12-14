@@ -380,7 +380,7 @@ func build_fillers() -> void:
             var c := Vector2i(gx, r)
             if cells.has(c):
                 continue
-            var height := rng.randf_range(5.5, 9.0)
+            var height := rng.randf_range(3.0, 3.6)
             var visual := MeshInstance3D.new()
             var mesh := BoxMesh.new()
             mesh.size = Vector3(CELL - 0.05, height, CELL - 0.05)
@@ -390,6 +390,10 @@ func build_fillers() -> void:
             material.albedo_color = Color(shade, shade, shade + 0.03)
             visual.material_override = material
             visual.position = cell_world(c) + Vector3(0.0, height * 0.5, 0.0)
+            visual.name = "Filler_%d_%d" % [c.x, c.y]
+            if street_mode and has_meta("building_plan") and StreetBuild.has_building(self, c):
+                visual.free()
+                continue
             root.add_child(visual)
 
 

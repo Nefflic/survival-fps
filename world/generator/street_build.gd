@@ -15,6 +15,13 @@ const COLUMN_COLOR: Color = Color(0.56, 0.55, 0.52)
 const BUILDING_INSET: float = -0.2
 const TROPE_WIDTH: float = 5.0
 const OPEN_KINDS := ["u", "o", "P", "N"]
+const ROOFS_ENABLED: bool = true
+const EAVE_OVERHANG: float = 1.08
+const ROOF_RISE: float = 2.16
+const ROOF_CAP: float = 3.0
+const ROOF_SLOPE: float = ROOF_RISE / (CELL * 0.5 + EAVE_OVERHANG)
+const EAVE_COLOR: Color = Color(0.80, 0.74, 0.62)
+const ROOF_COLOR: Color = Color(0.62, 0.28, 0.18)
 
 
 static func build_street_skeleton(g) -> bool:
@@ -328,6 +335,11 @@ static func build_building_visuals(g) -> void:
     var plan = g.get_meta("building_plan", null)
     if plan == null:
         return
+    for fk in plan.id_of.keys():
+        var fc: Vector2i = fk
+        var fnode: Node = g.root.get_node_or_null("Filler_%d_%d" % [fc.x, fc.y])
+        if fnode != null:
+            fnode.queue_free()
     for key in plan.id_of.keys():
         var c: Vector2i = key
         if String(g.skind.get(c, "")) == "T":
@@ -356,6 +368,761 @@ static func build_building_visuals(g) -> void:
         var center: Vector2 = (lo + hi) * 0.5
         add_visual_box(g, g.cell_world(c) + Vector3(center.x, height * 0.5, center.y), Vector3(hi.x - lo.x, height, hi.y - lo.y), color)
         decorate_building_cell(g, c, height, color)
+
+
+static func add_roof_surface(g, base: Vector3, tv: PackedVector3Array, color: Color, want_up: bool) -> void:
+    var batches: Dictionary = g.get_meta("prism_batches", {})
+    var key: String = color.to_html()
+    if not batches.has(key):
+        batches[key] = {"color": color, "v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
+    var batch: Dictionary = batches[key]
+    var verts: PackedVector3Array = batch["v"]
+    var norms: PackedVector3Array = batch["n"]
+    var idx: PackedInt32Array = batch["i"]
+    var sgn: float = 1.0 if want_up else -1.0
+    var n_tri: int = int(tv.size() / 3)
+    for t in range(n_tri):
+        var p0: Vector3 = tv[t * 3]
+        var p1: Vector3 = tv[t * 3 + 1]
+        var p2: Vector3 = tv[t * 3 + 2]
+        var geom: Vector3 = (p1 - p0).cross(p2 - p0)
+        if geom.length_squared() < 0.00000001:
+            continue
+        geom = geom.normalized()
+        var out: Vector3 = geom
+        if geom.y * sgn > 0.0:
+            var tmp: Vector3 = p1
+            p1 = p2
+            p2 = tmp
+        else:
+            out = -geom
+        var st: int = verts.size()
+        verts.append(base + p0)
+        verts.append(base + p1)
+        verts.append(base + p2)
+        for k in range(3):
+            norms.append(out)
+        idx.append_array(PackedInt32Array([st, st + 1, st + 2]))
+    batch["v"] = verts
+    batch["n"] = norms
+    batch["i"] = idx
+    batches[key] = batch
+    g.set_meta("prism_batches", batches)
+
+
+static func roof_h(mine: Array, x: float, z: float) -> float:
+    var ci: int = clampi(int(floorf((x + CELL * 0.5) / CELL)), -1, 1)
+    var cj: int = clampi(int(floorf((z + CELL * 0.5) / CELL)), -1, 1)
+    var inside: bool = bool(mine[(ci + 1) * 3 + (cj + 1)])
+    var best: float = 1000.0
+    for i in range(-1, 2):
+        for j in range(-1, 2):
+            if bool(mine[(i + 1) * 3 + (j + 1)]) != inside:
+                var dx: float = maxf(0.0, absf(x - float(i) * CELL) - CELL * 0.5)
+                var dz: float = maxf(0.0, absf(z - float(j) * CELL) - CELL * 0.5)
+                best = minf(best, maxf(dx, dz))
+    var d: float = best
+    if best >= 1000.0:
+        d = 100.0
+    if not inside:
+        d = -best
+    return clampf(ROOF_SLOPE * (d + EAVE_OVERHANG), 0.0, ROOF_CAP)
+
+
+static func add_roof_cell(g, c: Vector2i, height: float) -> void:
+    if not ROOFS_ENABLED:
+        return
+    var id: int = building_id_of(g, c)
+    var mine: Array = []
+    for i in range(-1, 2):
+        for j in range(-1, 2):
+            var nb: Vector2i = c + Vector2i(i, -j)
+            mine.append(has_building(g, nb) and building_id_of(g, nb) == id)
+    var half: float = CELL * 0.5
+    var xs: Array = []
+    if not bool(mine[1]):
+        xs.append(-half - EAVE_OVERHANG)
+    for k in range(-6, 7):
+        xs.append(float(k))
+    if not bool(mine[7]):
+        xs.append(half + EAVE_OVERHANG)
+    var zs: Array = []
+    if not bool(mine[3]):
+        zs.append(-half - EAVE_OVERHANG)
+    for k in range(-6, 7):
+        zs.append(float(k))
+    if not bool(mine[5]):
+        zs.append(half + EAVE_OVERHANG)
+    var nx: int = xs.size()
+    var nz: int = zs.size()
+    var hs: Array = []
+    for ix in range(nx):
+        for iz in range(nz):
+            hs.append(roof_h(mine, float(xs[ix]), float(zs[iz])))
+    var tv := PackedVector3Array()
+    for ix in range(nx - 1):
+        for iz in range(nz - 1):
+            var x0: float = xs[ix]
+            var x1: float = xs[ix + 1]
+            var z0: float = zs[iz]
+            var z1: float = zs[iz + 1]
+            var h00: float = hs[ix * nz + iz]
+            var h10: float = hs[(ix + 1) * nz + iz]
+            var h01: float = hs[ix * nz + iz + 1]
+            var h11: float = hs[(ix + 1) * nz + iz + 1]
+            var hc: float = roof_h(mine, (x0 + x1) * 0.5, (z0 + z1) * 0.5)
+            var p00 := Vector3(x0, height + h00, z0)
+            var p10 := Vector3(x1, height + h10, z0)
+            var p01 := Vector3(x0, height + h01, z1)
+            var p11 := Vector3(x1, height + h11, z1)
+            if absf((h00 + h11) * 0.5 - hc) <= absf((h10 + h01) * 0.5 - hc):
+                tv.append_array(PackedVector3Array([p00, p10, p11, p00, p11, p01]))
+            else:
+                tv.append_array(PackedVector3Array([p00, p10, p01, p10, p11, p01]))
+    var base: Vector3 = g.cell_world(c)
+    add_roof_surface(g, base, tv, ROOF_COLOR, true)
+    var xl: float = xs[0]
+    var xh: float = xs[nx - 1]
+    var zl: float = zs[0]
+    var zh: float = zs[nz - 1]
+    var sv := PackedVector3Array([
+        Vector3(xl, height, zl), Vector3(xh, height, zl), Vector3(xh, height, zh),
+        Vector3(xl, height, zl), Vector3(xh, height, zh), Vector3(xl, height, zh)])
+    add_roof_surface(g, base, sv, EAVE_COLOR, false)
+
+
+static func roof_ccw(poly: PackedVector2Array) -> PackedVector2Array:
+    if Geometry2D.is_polygon_clockwise(poly):
+        var r := PackedVector2Array()
+        for i in range(poly.size() - 1, -1, -1):
+            r.append(poly[i])
+        return r
+    return poly
+
+
+static func roof_area(poly: PackedVector2Array) -> float:
+    var a: float = 0.0
+    var n: int = poly.size()
+    for i in range(n):
+        var p: Vector2 = poly[i]
+        var q: Vector2 = poly[(i + 1) % n]
+        a += p.x * q.y - q.x * p.y
+    return a * 0.5
+
+
+static func roof_norm(poly: PackedVector2Array) -> PackedVector2Array:
+    if roof_area(poly) >= 0.0:
+        return poly
+    var r := PackedVector2Array()
+    for i in range(poly.size() - 1, -1, -1):
+        r.append(poly[i])
+    return r
+
+
+static func roof_outers(polys: Array) -> Array:
+    var ref: float = 0.0
+    for p0 in polys:
+        var ar: float = roof_area(p0)
+        if absf(ar) > absf(ref):
+            ref = ar
+    var out: Array = []
+    for p1 in polys:
+        if roof_area(p1) * ref > 0.0:
+            out.append(p1)
+    return out
+
+
+static func roof_clean(poly: PackedVector2Array) -> PackedVector2Array:
+    var pts: Array = []
+    for v in poly:
+        pts.append(v)
+    var guard: int = 0
+    while pts.size() > 3 and guard < 2000:
+        guard += 1
+        var n: int = pts.size()
+        var kill: int = -1
+        for i in range(n):
+            var pv: Vector2 = pts[(i + n - 1) % n]
+            var cu: Vector2 = pts[i]
+            var nx: Vector2 = pts[(i + 1) % n]
+            var seg: Vector2 = nx - pv
+            var dev: float = absf((cu - pv).cross(seg)) / maxf(seg.length(), 0.0001)
+            if cu.distance_to(pv) < 0.05 or dev < 0.02:
+                kill = i
+                break
+        if kill < 0:
+            break
+        pts.remove_at(kill)
+    var res := PackedVector2Array()
+    for v2 in pts:
+        res.append(v2)
+    return res
+
+
+static func roof_smooth(outers: Array) -> Array:
+    var cur: Array = []
+    for o in outers:
+        cur.append(roof_norm(o))
+    var passes: Array = [ROOF_SMOOTH, -ROOF_SMOOTH, -ROOF_SMOOTH, ROOF_SMOOTH]
+    for dlt in passes:
+        var nxt: Array = []
+        for q in cur:
+            for r in roof_outers(Geometry2D.offset_polygon(q, float(dlt), Geometry2D.JOIN_MITER)):
+                nxt.append(roof_norm(r))
+        if nxt.is_empty():
+            return outers
+        cur = nxt
+    var res: Array = []
+    for q2 in cur:
+        var cl: PackedVector2Array = roof_clean(q2)
+        if cl.size() >= 3:
+            res.append(cl)
+    if res.is_empty():
+        return outers
+    return res
+
+
+static func roof_union(polys: Array) -> Array:
+    var acc: Array = []
+    for p0 in polys:
+        var cur: PackedVector2Array = roof_ccw(p0)
+        var rest: Array = []
+        for q in acc:
+            var m: Array = Geometry2D.merge_polygons(cur, q)
+            var outs: Array = []
+            for mp in m:
+                if not Geometry2D.is_polygon_clockwise(mp):
+                    outs.append(mp)
+            if outs.size() == 1:
+                cur = outs[0]
+            else:
+                rest.append(q)
+        rest.append(cur)
+        acc = rest
+    return acc
+
+
+static func linf_seg(p: Vector2, a: Vector2, b: Vector2) -> float:
+    if absf(a.y - b.y) < 0.001:
+        var x0: float = minf(a.x, b.x)
+        var x1: float = maxf(a.x, b.x)
+        var dx: float = maxf(0.0, maxf(x0 - p.x, p.x - x1))
+        return maxf(dx, absf(p.y - a.y))
+    if absf(a.x - b.x) < 0.001:
+        var y0: float = minf(a.y, b.y)
+        var y1: float = maxf(a.y, b.y)
+        var dy: float = maxf(0.0, maxf(y0 - p.y, p.y - y1))
+        return maxf(dy, absf(p.x - a.x))
+    return p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b))
+
+
+static func roof_height(p: Vector2, outers: Array, edges: Array) -> float:
+    var inside: bool = false
+    for o in outers:
+        if Geometry2D.is_point_in_polygon(p, o):
+            inside = true
+            break
+    var reach: float = ROOF_CAP / maxf(ROOF_SLOPE, 0.01) + EAVE_OVERHANG
+    var best: float = 1000.0
+    for e in edges:
+        var a: Vector2 = e[0]
+        var b: Vector2 = e[1]
+        var d: Vector2 = b - a
+        var len2: float = d.length_squared()
+        if len2 < 0.0001:
+            continue
+        var ln: float = sqrt(len2)
+        var t: Vector2 = d / ln
+        var loc: Vector2 = p - a
+        var proj: float = loc.dot(t)
+        var line_d: float = absf(loc.x * t.y - loc.y * t.x)
+        var dist: float = line_d
+        if proj < 0.0:
+            if not (bool(e[2]) and proj >= -reach):
+                dist = loc.length()
+        elif proj > ln:
+            if not (bool(e[3]) and proj <= ln + reach):
+                dist = (p - b).length()
+        best = minf(best, dist)
+    var dd: float = best if inside else -best
+    return clampf(ROOF_SLOPE * (dd + EAVE_OVERHANG), 0.0, ROOF_CAP)
+
+
+static func roof_dist(p: Vector2, outers: Array, edges: Array) -> float:
+    var inside: bool = false
+    for o in outers:
+        if Geometry2D.is_point_in_polygon(p, o):
+            inside = true
+            break
+    var reach: float = 14.0
+    var best: float = 1000.0
+    for e in edges:
+        var a: Vector2 = e[0]
+        var b: Vector2 = e[1]
+        var d: Vector2 = b - a
+        var len2: float = d.length_squared()
+        if len2 < 0.0001:
+            continue
+        var ln: float = sqrt(len2)
+        var t: Vector2 = d / ln
+        var loc: Vector2 = p - a
+        var proj: float = loc.dot(t)
+        var dist: float = absf(loc.x * t.y - loc.y * t.x)
+        if proj < 0.0:
+            if not (bool(e[2]) and proj >= -reach):
+                dist = loc.length()
+        elif proj > ln:
+            if not (bool(e[3]) and proj <= ln + reach):
+                dist = (p - b).length()
+        best = minf(best, dist)
+    return best if inside else -best
+
+
+static func roof_dd(cache: Dictionary, p: Vector2, outers: Array, edges: Array) -> float:
+    var key: String = "%d,%d" % [roundi(p.x * 20.0), roundi(p.y * 20.0)]
+    if cache.has(key):
+        return float(cache[key])
+    var d: float = roof_dist(p, outers, edges)
+    cache[key] = d
+    return d
+
+
+static func roof_hs(cache: Dictionary, slope_eff: float, p: Vector2, outers: Array, edges: Array) -> float:
+    return maxf(0.0, slope_eff * (roof_dd(cache, p, outers, edges) + EAVE_OVERHANG))
+
+
+static func roof_h_cached(cache: Dictionary, p: Vector2, outers: Array, edges: Array) -> float:
+    var key: String = "%d,%d" % [roundi(p.x * 20.0), roundi(p.y * 20.0)]
+    if cache.has(key):
+        return float(cache[key])
+    var h: float = roof_height(p, outers, edges)
+    cache[key] = h
+    return h
+
+
+static func roof_grp(grp: Array) -> Array:
+    var sm: float = 0.0
+    for q in grp:
+        sm += float(q)
+    return [float(grp[0]), float(grp[grp.size() - 1]), sm / float(grp.size())]
+
+
+static func roof_cluster(vals: Array) -> Array:
+    var v: Array = vals.duplicate()
+    v.sort()
+    var out: Array = []
+    var grp: Array = []
+    for x in v:
+        if not grp.is_empty() and float(x) - float(grp[grp.size() - 1]) >= 1.5:
+            out.append(roof_grp(grp))
+            grp = []
+        grp.append(x)
+    if not grp.is_empty():
+        out.append(roof_grp(grp))
+    return out
+
+
+static func roof_full(ps: Array, nx: int, nz: int, i0: int, i1: int, j0: int, j1: int) -> bool:
+    if i0 < 0 or j0 < 0 or i1 >= nx or j1 >= nz:
+        return false
+    var w: int = nz + 1
+    var cnt: int = int(ps[(i1 + 1) * w + (j1 + 1)]) - int(ps[i0 * w + (j1 + 1)]) - int(ps[(i1 + 1) * w + j0]) + int(ps[i0 * w + j0])
+    return cnt == (i1 - i0 + 1) * (j1 - j0 + 1)
+
+
+static func roof_rects(outers: Array) -> Array:
+    var xs: Array = []
+    var zs: Array = []
+    for o in outers:
+        for v in o:
+            xs.append(v.x)
+            zs.append(v.y)
+    var cx: Array = roof_cluster(xs)
+    var cz: Array = roof_cluster(zs)
+    var nx: int = cx.size() - 1
+    var nz: int = cz.size() - 1
+    var res: Array = []
+    if nx < 1 or nz < 1:
+        return res
+    var w: int = nz + 1
+    var ps: Array = []
+    ps.resize((nx + 1) * w)
+    ps.fill(0)
+    for i in range(nx):
+        for j in range(nz):
+            var c := Vector2((float(cx[i][2]) + float(cx[i + 1][2])) * 0.5, (float(cz[j][2]) + float(cz[j + 1][2])) * 0.5)
+            var ins: int = 0
+            for o2 in outers:
+                if Geometry2D.is_point_in_polygon(c, o2):
+                    ins = 1
+                    break
+            ps[(i + 1) * w + (j + 1)] = ins + int(ps[i * w + (j + 1)]) + int(ps[(i + 1) * w + j]) - int(ps[i * w + j])
+    for i0 in range(nx):
+        for i1 in range(i0, nx):
+            for j0 in range(nz):
+                for j1 in range(j0, nz):
+                    if not roof_full(ps, nx, nz, i0, i1, j0, j1):
+                        break
+                    if roof_full(ps, nx, nz, i0 - 1, i1, j0, j1) or roof_full(ps, nx, nz, i0, i1 + 1, j0, j1) or roof_full(ps, nx, nz, i0, i1, j0 - 1, j1) or roof_full(ps, nx, nz, i0, i1, j0, j1 + 1):
+                        continue
+                    var rx0: float = float(cx[i0][0])
+                    var rx1: float = float(cx[i1 + 1][1])
+                    var rz0: float = float(cz[j0][0])
+                    var rz1: float = float(cz[j1 + 1][1])
+                    if minf(rx1 - rx0, rz1 - rz0) < 1.0:
+                        continue
+                    res.append([rx0, rx1, rz0, rz1])
+    return res
+
+
+static func roof_tri(a: Vector3, b: Vector3, c: Vector3, out: Vector3) -> PackedVector3Array:
+    var n: Vector3 = (b - a).cross(c - a)
+    if n.dot(out) > 0.0:
+        return PackedVector3Array([a, c, b])
+    return PackedVector3Array([a, b, c])
+
+
+static func add_roof_building(g, polys: Array, y0: float) -> Array:
+    var outers: Array = roof_smooth(roof_union(polys))
+    var rects: Array = roof_rects(outers)
+    var eaves: Array = []
+    var tv := PackedVector3Array()
+    var sv := PackedVector3Array()
+    var fasc: Array = []
+    var up := Vector3.UP
+    for r in rects:
+        var rr: Array = r
+        var X0: float = float(rr[0]) - EAVE_OVERHANG
+        var X1: float = float(rr[1]) + EAVE_OVERHANG
+        var Z0: float = float(rr[2]) - EAVE_OVERHANG
+        var Z1: float = float(rr[3]) + EAVE_OVERHANG
+        var ex: float = X1 - X0
+        var ez: float = Z1 - Z0
+        var half: float = minf(ex, ez) * 0.5
+        var rise: float = minf(ROOF_CAP, ROOF_SLOPE * half)
+        var A := Vector3(X0, y0, Z0)
+        var B := Vector3(X1, y0, Z0)
+        var C := Vector3(X1, y0, Z1)
+        var D := Vector3(X0, y0, Z1)
+        if absf(ex - ez) < 1.5:
+            var ap := Vector3((X0 + X1) * 0.5, y0 + rise, (Z0 + Z1) * 0.5)
+            tv.append_array(roof_tri(A, B, ap, up))
+            tv.append_array(roof_tri(B, C, ap, up))
+            tv.append_array(roof_tri(C, D, ap, up))
+            tv.append_array(roof_tri(D, A, ap, up))
+        elif ex >= ez:
+            var zm: float = (Z0 + Z1) * 0.5
+            var R0 := Vector3(X0 + half, y0 + rise, zm)
+            var R1 := Vector3(X1 - half, y0 + rise, zm)
+            tv.append_array(roof_tri(A, B, R1, up))
+            tv.append_array(roof_tri(A, R1, R0, up))
+            tv.append_array(roof_tri(C, D, R0, up))
+            tv.append_array(roof_tri(C, R0, R1, up))
+            tv.append_array(roof_tri(B, C, R1, up))
+            tv.append_array(roof_tri(D, A, R0, up))
+        else:
+            var xm: float = (X0 + X1) * 0.5
+            var Q0 := Vector3(xm, y0 + rise, Z0 + half)
+            var Q1 := Vector3(xm, y0 + rise, Z1 - half)
+            tv.append_array(roof_tri(A, D, Q1, up))
+            tv.append_array(roof_tri(A, Q1, Q0, up))
+            tv.append_array(roof_tri(B, C, Q1, up))
+            tv.append_array(roof_tri(B, Q1, Q0, up))
+            tv.append_array(roof_tri(A, B, Q0, up))
+            tv.append_array(roof_tri(C, D, Q1, up))
+        fasc.append([Vector2(X0, Z0), Vector2(X1, Z0)])
+        fasc.append([Vector2(X1, Z0), Vector2(X1, Z1)])
+        fasc.append([Vector2(X1, Z1), Vector2(X0, Z1)])
+        fasc.append([Vector2(X0, Z1), Vector2(X0, Z0)])
+        sv.append_array(roof_tri(A, B, C, Vector3.DOWN))
+        sv.append_array(roof_tri(A, C, D, Vector3.DOWN))
+        eaves.append(PackedVector2Array([Vector2(X0, Z0), Vector2(X1, Z0), Vector2(X1, Z1), Vector2(X0, Z1)]))
+    if tv.is_empty():
+        return eaves
+    add_roof_surface(g, Vector3(0.0, ROOF_THICK, 0.0), tv, ROOF_COLOR, true)
+    for fe in fasc:
+        add_fascia(g, fe[0], fe[1], y0, y0 + ROOF_THICK, ROOF_COLOR.darkened(0.15))
+    add_roof_surface(g, Vector3.ZERO, sv, EAVE_COLOR, false)
+    return eaves
+
+
+static func build_roofs(g) -> void:
+    if not ROOFS_ENABLED:
+        return
+    var plan = g.get_meta("building_plan", null)
+    if plan == null:
+        return
+    var geo = g.get_meta("passage_geo", null)
+    var hh: float = CELL * 0.5
+    var polys_by: Dictionary = {}
+    for key in plan.id_of.keys():
+        var c: Vector2i = key
+        if String(g.skind.get(c, "")) == "T":
+            continue
+        var id: int = int(plan.id_of[c])
+        var b: Vector3 = g.cell_world(c)
+        if not polys_by.has(id):
+            polys_by[id] = []
+        (polys_by[id] as Array).append(PackedVector2Array([Vector2(b.x - hh, b.z - hh), Vector2(b.x + hh, b.z - hh), Vector2(b.x + hh, b.z + hh), Vector2(b.x - hh, b.z + hh)]))
+    if geo != null:
+        for key in g.skind.keys():
+            var c2: Vector2i = key
+            if not is_narrow(g, c2):
+                continue
+            var cols: Array = column_pieces(g, c2)
+            var base: Vector3 = g.cell_world(c2)
+            for piece in geo.facade_pieces(c2):
+                var pc: PackedVector2Array = piece
+                if cols.has(pc):
+                    continue
+                var oc: Vector2i = piece_owner(g, c2, pc)
+                if not plan.id_of.has(oc):
+                    continue
+                var id2: int = int(plan.id_of[oc])
+                if not polys_by.has(id2):
+                    continue
+                var wp := PackedVector2Array()
+                for v in pc:
+                    wp.append(Vector2(base.x + v.x, base.z + v.y))
+                (polys_by[id2] as Array).append(wp)
+        if g.skeleton != null:
+            for tr in g.skeleton.tropes:
+                print("ROOFTROPE ", tr["cell"], " closed=", tr["closed"], " in_plan=", plan.id_of.has(tr["cell"]))
+                if not bool(tr["closed"]):
+                    continue
+                var tcell: Vector2i = tr["cell"]
+                if not plan.id_of.has(tcell):
+                    continue
+                var id3: int = int(plan.id_of[tcell])
+                if not polys_by.has(id3):
+                    continue
+                var th: float = float(plan.buildings[id3]["height"])
+                var roof_h2: float = th
+                for piece in geo.facade_pieces(tcell):
+                    var pcp: PackedVector2Array = piece
+                    var oc2: Vector2i = piece_owner(g, tcell, pcp)
+                    if plan.id_of.has(oc2):
+                        roof_h2 = minf(roof_h2, float(plan.buildings[int(plan.id_of[oc2])]["height"]))
+                print("ROOFBRIDGE ", tcell, " id=", id3, " th=", th, " roof_h2=", roof_h2)
+                if absf(roof_h2 - th) > 0.05:
+                    continue
+                var tb: Vector3 = g.cell_world(tcell)
+                var tw := PackedVector2Array()
+                for v in geo.walkable(tcell):
+                    tw.append(Vector2(tb.x + v.x, tb.z + v.y))
+                (polys_by[id3] as Array).append(tw)
+    var reg: Dictionary = {}
+    for id4 in polys_by.keys():
+        var y0: float = float(plan.buildings[int(id4)]["height"])
+        reg[id4] = add_roof_building(g, polys_by[id4], y0)
+    g.set_meta("roof_polys", reg)
+
+
+const ARCHES_ENABLED: bool = true
+const ARCH_SEGS: int = 12
+const ARCH_RISE: float = 1.5
+const ROOF_THICK: float = 0.14
+const BORDER_RUN: int = 3
+const ROOF_SMOOTH: float = 0.35
+
+
+static func add_solid_tri(g, p0: Vector3, p1: Vector3, p2: Vector3, color: Color, want: Vector3) -> void:
+    var geom: Vector3 = (p1 - p0).cross(p2 - p0)
+    if geom.length_squared() < 0.000001:
+        return
+    geom = geom.normalized()
+    var out: Vector3 = geom
+    if geom.dot(want) > 0.0:
+        var tmp: Vector3 = p1
+        p1 = p2
+        p2 = tmp
+    else:
+        out = -geom
+    var batches: Dictionary = g.get_meta("prism_batches", {})
+    var key: String = color.to_html()
+    if not batches.has(key):
+        batches[key] = {"color": color, "v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
+    var batch: Dictionary = batches[key]
+    var verts: PackedVector3Array = batch["v"]
+    var norms: PackedVector3Array = batch["n"]
+    var idx: PackedInt32Array = batch["i"]
+    var st: int = verts.size()
+    verts.append(p0)
+    verts.append(p1)
+    verts.append(p2)
+    for k in range(3):
+        norms.append(out)
+    idx.append_array(PackedInt32Array([st, st + 1, st + 2]))
+    batch["v"] = verts
+    batch["n"] = norms
+    batch["i"] = idx
+    batches[key] = batch
+    g.set_meta("prism_batches", batches)
+
+
+static func arch_point(base: Vector3, axis_x: bool, lat0: float, u: float, y: float, along: float) -> Vector3:
+    if axis_x:
+        return Vector3(base.x + along, y, base.z + lat0 + u)
+    return Vector3(base.x + lat0 + u, y, base.z + along)
+
+
+static func uv_of(p: Vector2, axis_x: bool) -> Vector2:
+    if axis_x:
+        return p
+    return Vector2(p.y, p.x)
+
+
+static func arch_pt(base: Vector3, axis_x: bool, u: float, v: float, y: float) -> Vector3:
+    if axis_x:
+        return Vector3(base.x + u, y, base.z + v)
+    return Vector3(base.x + v, y, base.z + u)
+
+
+static func build_trope_arches(g) -> void:
+    if not ARCHES_ENABLED:
+        return
+    var geo = g.get_meta("passage_geo", null)
+    if geo == null or g.skeleton == null:
+        return
+    for tr in g.skeleton.tropes:
+        if not bool(tr["closed"]):
+            continue
+        var cell: Vector2i = tr["cell"]
+        var arms: Array = geo.arm_sides(cell)
+        var axis_x: bool = false
+        if arms.size() == 2 and arms.has("E") and arms.has("W"):
+            axis_x = true
+        elif arms.size() == 2 and arms.has("N") and arms.has("S"):
+            axis_x = false
+        else:
+            continue
+        var wp: PackedVector2Array = geo.walkable(cell)
+        if wp.is_empty():
+            continue
+        var umin: float = INF
+        var umax: float = -INF
+        var vmin: float = INF
+        var vmax: float = -INF
+        for pw in wp:
+            var qw: Vector2 = uv_of(pw, axis_x)
+            umin = minf(umin, qw.x)
+            umax = maxf(umax, qw.x)
+            vmin = minf(vmin, qw.y)
+            vmax = maxf(vmax, qw.y)
+        var vc: float = (vmin + vmax) * 0.5
+        var low_a := Vector2.ZERO
+        var low_b := Vector2.ZERO
+        var high_a := Vector2.ZERO
+        var high_b := Vector2.ZERO
+        var low_mv: float = -INF
+        var high_mv: float = INF
+        var have_low: bool = false
+        var have_high: bool = false
+        for piece in geo.facade_pieces(cell):
+            var pcf: PackedVector2Array = piece
+            var n: int = pcf.size()
+            for i2 in range(n):
+                var ea: Vector2 = uv_of(pcf[i2], axis_x)
+                var eb: Vector2 = uv_of(pcf[(i2 + 1) % n], axis_x)
+                if absf(eb.x - ea.x) < 2.0:
+                    continue
+                if absf(eb.y - ea.y) / absf(eb.x - ea.x) > 0.6:
+                    continue
+                if absf(ea.y) > 5.97 and absf(eb.y) > 5.97:
+                    continue
+                var mv: float = (ea.y + eb.y) * 0.5
+                if mv < vc and mv > low_mv:
+                    low_mv = mv
+                    low_a = ea
+                    low_b = eb
+                    have_low = true
+                elif mv > vc and mv < high_mv:
+                    high_mv = mv
+                    high_a = ea
+                    high_b = eb
+                    have_high = true
+        var s_k: float = 0.0
+        var vl0: float = vmin
+        var vh0: float = vmax
+        var fb: bool = true
+        if have_low and have_high:
+            var sl: float = (low_b.y - low_a.y) / (low_b.x - low_a.x)
+            var sh: float = (high_b.y - high_a.y) / (high_b.x - high_a.x)
+            s_k = (sl + sh) * 0.5
+            vl0 = low_mv - (low_a.x + low_b.x) * 0.5 * s_k
+            vh0 = high_mv - (high_a.x + high_b.x) * 0.5 * s_k
+            fb = false
+        var cosf: float = 1.0 / sqrt(1.0 + s_k * s_k)
+        var hl: float = (vh0 - vl0) * 0.5
+        var rad: float = hl * cosf
+        var rise: float = minf(ARCH_RISE, WALL_H - 1.0)
+        var ys: float = WALL_H - rise
+        var cmid: float = (vl0 + vh0) * 0.5
+        print("ARCH ", cell, " axis_x=", axis_x, " slope=", snappedf(s_k, 0.001), " R=", snappedf(rad, 0.01), " centre@0=", snappedf(cmid, 0.01), " fallback=", fb)
+        if rad < 0.5 or ys < 1.0:
+            continue
+        var base: Vector3 = g.cell_world(cell)
+        var color: Color = building_look(g, cell)["color"]
+        var prof: Array = []
+        for k in range(ARCH_SEGS + 1):
+            var th: float = PI - PI * float(k) / float(ARCH_SEGS)
+            prof.append(Vector2(hl * cos(th), ys + rise * sin(th)))
+        var um: float = (umin + umax) * 0.5
+        var ctr: Vector3 = arch_pt(base, axis_x, um, cmid + s_k * um, ys)
+        for k in range(ARCH_SEGS):
+            var pa: Vector2 = prof[k]
+            var pb: Vector2 = prof[k + 1]
+            var q00: Vector3 = arch_pt(base, axis_x, umin, cmid + s_k * umin + pa.x, pa.y)
+            var q10: Vector3 = arch_pt(base, axis_x, umax, cmid + s_k * umax + pa.x, pa.y)
+            var q11: Vector3 = arch_pt(base, axis_x, umax, cmid + s_k * umax + pb.x, pb.y)
+            var q01: Vector3 = arch_pt(base, axis_x, umin, cmid + s_k * umin + pb.x, pb.y)
+            var want: Vector3 = ctr - (q00 + q10 + q11 + q01) * 0.25
+            add_solid_tri(g, q00, q10, q11, color, want)
+            add_solid_tri(g, q00, q11, q01, color, want)
+        var cap := PackedVector2Array()
+        for pp in prof:
+            cap.append(pp)
+        cap.append(Vector2(hl, WALL_H))
+        cap.append(Vector2(-hl, WALL_H))
+        var cidx: PackedInt32Array = Geometry2D.triangulate_polygon(cap)
+        for end_i in range(2):
+            var ue: float = umin if end_i == 0 else umax
+            var sgn: float = -1.0 if end_i == 0 else 1.0
+            var wdir: Vector3 = Vector3(sgn, 0.0, 0.0) if axis_x else Vector3(0.0, 0.0, sgn)
+            for k in range(0, cidx.size() - 2, 3):
+                var t0: Vector2 = cap[cidx[k]]
+                var t1: Vector2 = cap[cidx[k + 1]]
+                var t2: Vector2 = cap[cidx[k + 2]]
+                add_solid_tri(g, arch_pt(base, axis_x, ue, cmid + s_k * ue + t0.x, t0.y), arch_pt(base, axis_x, ue, cmid + s_k * ue + t1.x, t1.y), arch_pt(base, axis_x, ue, cmid + s_k * ue + t2.x, t2.y), color, wdir)
+
+
+static func add_fascia(g, a: Vector2, b: Vector2, y0: float, y1: float, color: Color) -> void:
+    var d: Vector2 = b - a
+    if d.length() < 0.01:
+        return
+    var nrm: Vector2 = Vector2(d.y, -d.x).normalized()
+    var n3 := Vector3(nrm.x, 0.0, nrm.y)
+    var batches: Dictionary = g.get_meta("prism_batches", {})
+    var key: String = color.to_html()
+    if not batches.has(key):
+        batches[key] = {"color": color, "v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
+    var batch: Dictionary = batches[key]
+    var verts: PackedVector3Array = batch["v"]
+    var norms: PackedVector3Array = batch["n"]
+    var idx: PackedInt32Array = batch["i"]
+    var s0: int = verts.size()
+    verts.append(Vector3(a.x, y0, a.y))
+    verts.append(Vector3(b.x, y0, b.y))
+    verts.append(Vector3(b.x, y1, b.y))
+    verts.append(Vector3(a.x, y1, a.y))
+    for k in range(4):
+        norms.append(n3)
+    idx.append_array(PackedInt32Array([s0, s0 + 1, s0 + 2, s0, s0 + 2, s0 + 3]))
+    batch["v"] = verts
+    batch["n"] = norms
+    batch["i"] = idx
+    batches[key] = batch
+    g.set_meta("prism_batches", batches)
 
 
 const SIDE_VEC := {
@@ -522,12 +1289,6 @@ static func piece_owner(g, c: Vector2i, piece: PackedVector2Array) -> Vector2i:
         if has_building(g, nb) and float(sums[side]) > best_v:
             best_v = float(sums[side])
             best_side = side
-    var bcount: int = 0
-    for sd in ["N", "E", "S", "W"]:
-        if has_building(g, c + g.DIRS[sd]) and float(sums[sd]) > 0.03:
-            bcount += 1
-    if bcount >= 2:
-        print("MULTIPIECE ", c, " ", g.skind.get(c, ""), " sums=", sums, " poly=", piece)
     if best_side != "" and best_v >= 0.03:
         return c + g.DIRS[best_side]
     var diag: Vector2i = corner_diag_owner(g, c, piece)
@@ -601,6 +1362,14 @@ static func flush_prisms(g) -> void:
         inst.mesh = mesh
         inst.material_override = mat
         g.root.add_child(inst)
+        var body := StaticBody3D.new()
+        body.name = "PrismCollision"
+        var cs := CollisionShape3D.new()
+        var tshape: ConcavePolygonShape3D = mesh.create_trimesh_shape()
+        tshape.backface_collision = true
+        cs.shape = tshape
+        body.add_child(cs)
+        g.root.add_child(body)
     g.set_meta("prism_batches", {})
 
 
@@ -654,6 +1423,16 @@ static func support_height(g, geo, c: Vector2i, a: Vector2, b: Vector2, fn: Vect
 static func build_u_visuals_geo(g) -> void:
     var geo = g.get_meta("passage_geo", null)
     var decor = g.get_meta("facade_decor", null)
+    var trope_axis: Dictionary = {}
+    if g.skeleton != null and geo != null:
+        for trc in g.skeleton.tropes:
+            if bool(trc["closed"]):
+                var tcc: Vector2i = trc["cell"]
+                var tarms: Array = geo.arm_sides(tcc)
+                if tarms.size() == 2 and tarms.has("E") and tarms.has("W"):
+                    trope_axis[tcc] = true
+                elif tarms.size() == 2 and tarms.has("N") and tarms.has("S"):
+                    trope_axis[tcc] = false
     for key in g.skind.keys():
         var c: Vector2i = key
         if not is_narrow(g, c):
@@ -708,7 +1487,12 @@ static func build_u_visuals_geo(g) -> void:
             var mid2: Vector2 = (a2 + b2) * 0.5
             var face_h: float = support_height(g, geo, c, a2, b2, fn, float(look2["height"]))
             print("FACEU ", snappedf(base.x + mid2.x, 0.01), " ", snappedf(base.z + mid2.y, 0.01), " c=", c, " ", g.skind.get(c, ""), " owner=", owner_cell, " nrm=", nrm, " fn=", fn)
-            decor.add_face(base + Vector3(mid2.x, 0.0, mid2.y), Vector3(fn.x, 0.0, fn.y), a2.distance_to(b2), face_h, building_id_of(g, owner_cell), look2["color"])
+            var fh: float = face_h
+            if trope_axis.has(c):
+                var ax_x: bool = bool(trope_axis[c])
+                if (ax_x and absf(nrm.y) > 0.7) or ((not ax_x) and absf(nrm.x) > 0.7):
+                    fh = minf(face_h, WALL_H)
+            decor.add_face(base + Vector3(mid2.x, 0.0, mid2.y), Vector3(fn.x, 0.0, fn.y), a2.distance_to(b2), fh, building_id_of(g, owner_cell), look2["color"])
     for tr in g.skeleton.tropes:
         if not bool(tr["closed"]):
             continue
@@ -787,6 +1571,8 @@ static func build_trope_visuals(g) -> void:
     build_building_visuals(g)
     build_border_facades(g)
     build_trope_end_faces(g)
+    build_roofs(g)
+    build_trope_arches(g)
     decor.flush(g.root)
     flush_prisms(g)
     dbg_floating(g)
@@ -869,6 +1655,7 @@ static func build_border_facades(g) -> void:
     var plan = g.get_meta("building_plan", null)
     if decor == null or plan == null or plan.buildings.is_empty():
         return
+    var roofs: Dictionary = {}
     for key in g.skind.keys():
         var c: Vector2i = key
         if not is_open_street(g, c):
@@ -877,7 +1664,9 @@ static func build_border_facades(g) -> void:
             var nb: Vector2i = c + g.DIRS[side]
             if g.skind.has(nb) or has_building(g, nb):
                 continue
-            var idx: int = absi(hash([c.x, c.y, side])) % plan.buildings.size()
+            var lat: int = c.x if (side == "N" or side == "S") else c.y
+            var run: int = floori(float(lat) / float(BORDER_RUN))
+            var idx: int = absi(hash([side, run])) % plan.buildings.size()
             var look: Dictionary = plan.buildings[idx]
             var height: float = float(look["height"])
             var color: Color = look["color"]
@@ -891,6 +1680,16 @@ static func build_border_facades(g) -> void:
             add_visual_box(g, center, size, color)
             if not border_edge_blocked(g, c, side):
                 decor.add_face(face_at, -dir, CELL, height, idx, color)
+            var hx: float = size.x * 0.5
+            var hz: float = size.z * 0.5
+            var rp := PackedVector2Array([
+                Vector2(center.x - hx, center.z - hz), Vector2(center.x + hx, center.z - hz),
+                Vector2(center.x + hx, center.z + hz), Vector2(center.x - hx, center.z + hz)])
+            if not roofs.has(idx):
+                roofs[idx] = []
+            (roofs[idx] as Array).append(rp)
+    for rid in roofs.keys():
+        add_roof_building(g, roofs[rid], float(plan.buildings[int(rid)]["height"]))
 
 
 static func dbg_who() -> String:

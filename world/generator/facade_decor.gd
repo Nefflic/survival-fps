@@ -28,6 +28,8 @@ const ARCH_H: float = 2.6
 const FRAME_PAD: float = 0.22
 const COL_STEP: float = 6.0
 const MISS_CHANCE: float = 0.12
+const WEDGE_RISE: float = 0.45
+const ROOF_TINT := Color(0.62, 0.28, 0.18)
 const BRICKS := [Color(0.52, 0.27, 0.20), Color(0.58, 0.32, 0.22), Color(0.46, 0.25, 0.20)]
 var box_xf: Array[Transform3D] = []
 var box_col: Array[Color] = []
@@ -42,6 +44,10 @@ var block_xf: Array[Transform3D] = []
 var block_col: Array[Color] = []
 var col_xf: Array[Transform3D] = []
 var col_size: Array[Vector3] = []
+var face_rec: Array = []
+var pending_faces: Array = []
+var wedge_xf: Array[Transform3D] = []
+var wedge_col: Array[Color] = []
 
 
 func add_box(origin: Vector3, n: Vector3, along: float, yc: float, size: Vector3, color: Color) -> void:
@@ -203,9 +209,14 @@ func build_slab(origin: Vector3, n: Vector3, width: float, height: float, cuts: 
 
 
 func add_face(origin: Vector3, n: Vector3, width: float, height: float, building_id: int, base: Color) -> void:
+    pending_faces.append({"o": origin, "n": n, "w": width, "h": height, "id": building_id, "c": base})
+
+
+func build_face(origin: Vector3, n: Vector3, width: float, height: float, building_id: int, base: Color) -> void:
     dbg_check(origin, n, width, height)
     if width < MIN_FACE or height < PLINTH_H + CORNICE_H + 1.5:
         return
+    face_rec.append({"o": origin, "n": n, "w": width, "h": height, "c": base})
     var rng := RandomNumberGenerator.new()
     rng.seed = hash([roundi(origin.x * 4.0), roundi(origin.z * 4.0), roundi(n.x), roundi(n.z)])
     var trim: Color = base.lightened(0.18)
@@ -308,6 +319,11 @@ func add_face(origin: Vector3, n: Vector3, width: float, height: float, building
     else:
         add_box(top, n, 0.0, PLINTH_H * 0.5, Vector3(width, PLINTH_H, PLINTH_OUT), dark)
     add_box(origin, n, 0.0, height - CORNICE_H * 0.5 + 0.05, Vector3(width + 0.04, CORNICE_H, LAYER + CORNICE_OUT), trim)
+    if building_id < 0:
+        var wdepth: float = LAYER + CORNICE_OUT
+        var wbas := Basis(t * (width + 0.04), Vector3.UP * WEDGE_RISE, n * wdepth)
+        wedge_xf.append(Transform3D(wbas, origin + Vector3.UP * (height + 0.05) - n * 0.02))
+        wedge_col.append(ROOF_TINT)
 
     for w in wins:
         var wa: float = w[0]
@@ -362,7 +378,180 @@ func add_face(origin: Vector3, n: Vector3, width: float, height: float, building
         add_box(origin + n * back_d, n, door_a, 0.05, Vector3(tw, 0.1, LAYER + 0.05 - back_d), dark.lightened(0.1))
 
 
+static func make_wedge() -> ArrayMesh:
+    var v := PackedVector3Array()
+    var nn := PackedVector3Array()
+    var a0 := Vector3(-0.5, 0.0, 0.0)
+    var a1 := Vector3(0.5, 0.0, 0.0)
+    var b0 := Vector3(-0.5, 1.0, 0.0)
+    var b1 := Vector3(0.5, 1.0, 0.0)
+    var c0 := Vector3(-0.5, 0.0, 1.0)
+    var c1 := Vector3(0.5, 0.0, 1.0)
+    tri(v, nn, b0, b1, c1, Vector3(0, 1, 1))
+    tri(v, nn, b0, c1, c0, Vector3(0, 1, 1))
+    tri(v, nn, a0, a1, b1, Vector3(0, 0, -1))
+    tri(v, nn, a0, b1, b0, Vector3(0, 0, -1))
+    tri(v, nn, a0, c0, c1, Vector3(0, -1, 0))
+    tri(v, nn, a0, c1, a1, Vector3(0, -1, 0))
+    tri(v, nn, a0, b0, c0, Vector3(-1, 0, 0))
+    tri(v, nn, a1, c1, b1, Vector3(1, 0, 0))
+    return mesh_from(v, nn)
+
+
+func align_pair(a: Dictionary, b: Dictionary) -> void:
+    var na: Vector3 = a["n"]
+    var nb: Vector3 = b["n"]
+    if na.dot(nb) < 0.9995:
+        return
+    var ta: Vector3 = a["t"]
+    for ka in ["p0", "p1"]:
+        var kb: String = "p0" if ka == "p1" else "p1"
+        var delta: Vector3 = (b[kb] as Vector3) - (a[ka] as Vector3)
+        var along: float = delta.dot(ta)
+        var lat: float = delta.dot(na)
+        if absf(along) > 0.35 or absf(lat) < 0.01 or absf(lat) > 0.35:
+            continue
+        if lat > 0.0:
+            b["p0"] = (b["p0"] as Vector3) - na * lat
+            b["p1"] = (b["p1"] as Vector3) - na * lat
+        else:
+            a["p0"] = (a["p0"] as Vector3) + na * lat
+            a["p1"] = (a["p1"] as Vector3) + na * lat
+        return
+
+
+func snap_pair(a: Dictionary, b: Dictionary) -> int:
+    var na: Vector3 = a["n"]
+    var nb: Vector3 = b["n"]
+    if na.dot(nb) < 0.97:
+        return 0
+    var ta: Vector3 = a["t"]
+    var tb: Vector3 = b["t"]
+    var cnt: int = 0
+    for ka in ["p0", "p1"]:
+        var kb: String = "p0" if ka == "p1" else "p1"
+        var ea: Vector3 = a[ka]
+        var eb: Vector3 = b[kb]
+        var gap: float = Vector2(ea.x - eb.x, ea.z - eb.z).length()
+        if gap > 0.3 or gap < 0.002:
+            continue
+        var den: float = ta.x * tb.z - ta.z * tb.x
+        var jp: Vector3 = (ea + eb) * 0.5
+        if absf(den) >= 0.01:
+            var d: Vector3 = eb - ea
+            var sv: float = (d.x * tb.z - d.z * tb.x) / den
+            var cand: Vector3 = ea + ta * sv
+            if Vector2(cand.x - ea.x, cand.z - ea.z).length() <= 0.4:
+                jp = cand
+        var ja: Vector3 = ea + ta * (jp - ea).dot(ta)
+        var jb: Vector3 = eb + tb * (jp - eb).dot(tb)
+        a[ka] = Vector3(ja.x, ea.y, ja.z)
+        b[kb] = Vector3(jb.x, eb.y, jb.z)
+        cnt += 1
+    return cnt
+
+
+func snap_pending() -> void:
+    var groups: Dictionary = {}
+    for f in pending_faces:
+        var n: Vector3 = f["n"]
+        var t := Vector3(n.z, 0.0, -n.x)
+        var o: Vector3 = f["o"]
+        var hw: float = float(f["w"]) * 0.5
+        f["t"] = t
+        f["p0"] = o - t * hw
+        f["p1"] = o + t * hw
+        var col: Color = f["c"]
+        var key: String = "%d|%d|%s" % [int(f["id"]), roundi(float(f["h"]) * 20.0), col.to_html()]
+        if not groups.has(key):
+            groups[key] = []
+        (groups[key] as Array).append(f)
+    for pass_i in range(3):
+        for gkey in groups.keys():
+            var fl2: Array = groups[gkey]
+            for i2 in range(fl2.size()):
+                for j2 in range(i2 + 1, fl2.size()):
+                    align_pair(fl2[i2], fl2[j2])
+    var snaps: int = 0
+    for key in groups.keys():
+        var fl: Array = groups[key]
+        for i in range(fl.size()):
+            for j in range(i + 1, fl.size()):
+                snaps += snap_pair(fl[i], fl[j])
+    var total: int = pending_faces.size()
+    for f in pending_faces:
+        var q0: Vector3 = f["p0"]
+        var q1: Vector3 = f["p1"]
+        var tt: Vector3 = f["t"]
+        var wnew: float = (q1 - q0).dot(tt)
+        if wnew <= 0.05:
+            wnew = float(f["w"])
+        var mid: Vector3 = (q0 + q1) * 0.5
+        var org: Vector3 = f["o"]
+        build_face(Vector3(mid.x, org.y, mid.z), f["n"], wnew, f["h"], f["id"], f["c"])
+    pending_faces.clear()
+    print("DECOR snap=", snaps, " граней=", total)
+
+
+func corner_box(e: Vector3, na: Vector3, nb: Vector3, size: float, y0: float, hgt: float, from_off: float) -> Transform3D:
+    var bx: Vector3 = na * size
+    var bz: Vector3 = nb * size
+    if bx.dot(Vector3.UP.cross(bz)) < 0.0:
+        var tmp: Vector3 = bx
+        bx = bz
+        bz = tmp
+    var c: Vector3 = e + (na + nb) * (size * 0.5 + from_off) + Vector3.UP * (y0 + hgt * 0.5)
+    return Transform3D(Basis(bx, Vector3.UP * hgt, bz), c)
+
+
+func add_corner_posts() -> void:
+    var cnt: int = face_rec.size()
+    var sc: float = LAYER + 0.02
+    var sk: float = LAYER + CORNICE_OUT
+    var sp: float = LAYER + PLINTH_OUT - 0.02
+    for i in range(cnt):
+        var a: Dictionary = face_rec[i]
+        var na: Vector3 = a["n"]
+        var ta := Vector3(na.z, 0.0, -na.x)
+        var wa: float = float(a["w"])
+        for j in range(i + 1, cnt):
+            var b: Dictionary = face_rec[j]
+            var nb: Vector3 = b["n"]
+            if absf(na.dot(nb)) > 0.2:
+                continue
+            var tb := Vector3(nb.z, 0.0, -nb.x)
+            var wb: float = float(b["w"])
+            for sa in [-1.0, 1.0]:
+                var da: Vector3 = ta * float(sa)
+                var ea: Vector3 = (a["o"] as Vector3) + da * (wa * 0.5)
+                for sb in [-1.0, 1.0]:
+                    var db: Vector3 = tb * float(sb)
+                    var eb: Vector3 = (b["o"] as Vector3) + db * (wb * 0.5)
+                    if Vector2(ea.x - eb.x, ea.z - eb.z).length() > 0.2:
+                        continue
+                    if absf(ea.y - eb.y) > 0.5:
+                        continue
+                    if da.dot(nb) < 0.5 or db.dot(na) < 0.5:
+                        continue
+                    if absf(float(a["h"]) - float(b["h"])) > 0.05:
+                        continue
+                    var h: float = minf(float(a["h"]), float(b["h"]))
+                    var e: Vector3 = (ea + eb) * 0.5
+                    var base_c: Color = a["c"]
+                    box_xf.append(corner_box(e, na, nb, sc, 0.0, h, -0.02))
+                    box_col.append(base_c)
+                    box_xf.append(corner_box(e, na, nb, sk, h - CORNICE_H + 0.05, CORNICE_H, -0.02))
+                    box_col.append(base_c.lightened(0.18))
+                    box_xf.append(corner_box(e, na, nb, sp, 0.0, PLINTH_H, 0.0))
+                    box_col.append(base_c.darkened(0.35))
+                    var c_post: Vector3 = e + (na + nb) * (sc * 0.5 - 0.02) + Vector3.UP * (h * 0.5)
+                    col_xf.append(Transform3D(Basis(ta, Vector3.UP, na), c_post))
+                    col_size.append(Vector3(sc, h, sc))
+
+
 func flush(parent: Node) -> void:
+    snap_pending()
+    add_corner_posts()
     if not box_xf.is_empty():
         var mesh := BoxMesh.new()
         mesh.size = Vector3.ONE
@@ -371,6 +560,8 @@ func flush(parent: Node) -> void:
         var qm := QuadMesh.new()
         qm.size = Vector2.ONE
         make_instance(parent, qm, quad_xf, quad_col)
+    if not wedge_xf.is_empty():
+        make_instance(parent, make_wedge(), wedge_xf, wedge_col)
     if not block_xf.is_empty():
         make_instance(parent, make_arch_block(ARCH_W * 0.5 + RING, ARCH_W * 0.5, ARCH_H - ARCH_W * 0.5, LAYER), block_xf, block_col)
     if not arch_xf.is_empty():
