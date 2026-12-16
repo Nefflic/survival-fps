@@ -12,7 +12,7 @@ const WALL_H: float = 4.5
 const COLUMN_MAX: float = 3.5
 const COLUMN_H: float = 6.0
 const COLUMN_COLOR: Color = Color(0.56, 0.55, 0.52)
-const BUILDING_INSET: float = -0.2
+const BUILDING_INSET: float = 0.0
 const TROPE_WIDTH: float = 5.0
 const OPEN_KINDS := ["u", "o", "P", "N"]
 const ROOFS_ENABLED: bool = true
@@ -1543,7 +1543,7 @@ static func build_trope_end_faces(g) -> void:
                     best_h = float(lk["height"])
                     best_cell = oc
             var look: Dictionary = building_look(g, best_cell)
-            decor.add_face(g.cell_world(c) + dir * (CELL * 0.5), dir, CELL - 0.08, float(look["height"]), building_id_of(g, best_cell), look["color"])
+            decor.add_face(g.cell_world(c) + dir * (CELL * 0.5 - BUILDING_INSET), dir, CELL - 0.08, float(look["height"]), building_id_of(g, best_cell), look["color"])
             print("TRFACE ", c, " ", side, " h=", look["height"], " owner=", best_cell)
 
 
@@ -1754,7 +1754,7 @@ static func dbg_near(recs: Array, p: Vector3) -> String:
         var d: float = sqrt(dx * dx + dy * dy + dz * dz)
         if d < best:
             best = d
-            bs = "%s x[%.2f..%.2f] z[%.2f..%.2f] y[%.1f..%.1f] d=%.2f" % [r["k"], lo.x, hi.x, lo.z, hi.z, lo.y, hi.y, d]
+            bs = "%s %s x[%.2f..%.2f] z[%.2f..%.2f] y[%.1f..%.1f] d=%.2f" % [r["k"], r["who"], lo.x, hi.x, lo.z, hi.z, lo.y, hi.y, d]
     return bs
 
 
@@ -1816,6 +1816,12 @@ static func dbg_floating(g) -> void:
                     var cc: Vector3 = o - n * 3.0
                     var cd: Vector3 = o + n * 3.0
                     print("TDBG-HIDDEN грань %s o=(%.2f,%.2f) n=(%.0f,%.0f) w=%.1f h=%.1f закрыта %d/%d | клетка-n=(%d,%d) клетка+n=(%d,%d)" % [e["who"], o.x, o.z, n.x, n.z, w, h, hid, lats.size(), roundi(cc.x / 12.0) + 4, -roundi(cc.z / 12.0), roundi(cd.x / 12.0) + 4, -roundi(cd.z / 12.0)])
+            if hid > 0 and bad_hidden <= 60:
+                for lat3 in lats:
+                    var fp3: Vector3 = o + t * float(lat3) + n * 0.25 + Vector3(0.0, minf(h * 0.5, 2.0), 0.0)
+                    if dbg_solid_at(recs, fp3):
+                        print("TDBG-HIDDEN   закрывает: " + dbg_near(recs, fp3))
+                        break
             if miss.size() > 0:
                 bad_face += 1
                 if bad_face <= 40:

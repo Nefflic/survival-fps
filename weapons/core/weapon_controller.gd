@@ -1058,15 +1058,36 @@ func spawn_hole(point: Vector3, normal: Vector3, collider: Node = null) -> void:
 	var hole := MeshInstance3D.new()
 	hole.mesh = impact_hole_mesh
 	hole.material_override = impact_hole_material
+	var dbg_mesh := QuadMesh.new() # DBGHOLE
+	dbg_mesh.size = Vector2(0.25, 0.25)
+	hole.mesh = dbg_mesh
+	var dbg_mat := StandardMaterial3D.new()
+	dbg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dbg_mat.albedo_color = Color(1, 0, 0)
+	dbg_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	hole.material_override = dbg_mat
 	hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var host: Node = get_tree().current_scene
-	if collider is Node3D and not (collider is Camera3D):
+	if false and collider is Node3D and not (collider is Camera3D):
 		host = collider
 	host.add_child(hole)
 	hole.add_to_group("impact_fx")
+	for entry in [[0.06, 0.30, Color(1, 0, 0)], [0.10, 0.22, Color(0, 1, 0)], [0.15, 0.14, Color(0, 0, 1)], [0.20, 0.06, Color(1, 1, 0)]]: # DBGLAYERS
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(entry[1], entry[1])
+		q.mesh = qm
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = entry[2]
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		q.material_override = mat
+		q.position = Vector3(0.0, 0.0, 0.3 - float(entry[0]))
+		hole.add_child(q)
+	hole.mesh = null
 
 	var up := Vector3.UP if absf(normal.y) < 0.99 else Vector3.RIGHT
-	hole.global_position = point + normal * 0.004
+	hole.global_position = point + normal * 0.3
 	hole.look_at(point + normal, up)
 	if host is Node3D:
 		var host_scale: Vector3 = (host as Node3D).global_transform.basis.get_scale()
@@ -1074,6 +1095,7 @@ func spawn_hole(point: Vector3, normal: Vector3, collider: Node = null) -> void:
 			hole.scale = Vector3.ONE / host_scale
 	hole.rotate_object_local(Vector3(0.0, 0.0, 1.0), randf() * TAU)
 
+	print("FX hole host=", host, " cls=", host.get_class(), " host_vis=", (host as Node3D).is_visible_in_tree() if host is Node3D else "n/a", " hole_pos=", hole.global_position, " hole_vis=", hole.is_visible_in_tree(), " scale=", hole.scale, " n=", normal)
 	for index in range(impact_holes.size() - 1, -1, -1):
 		if not is_instance_valid(impact_holes[index]):
 			impact_holes.remove_at(index)

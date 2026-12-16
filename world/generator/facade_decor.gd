@@ -31,10 +31,45 @@ const MISS_CHANCE: float = 0.12
 const WEDGE_RISE: float = 0.45
 const ROOF_TINT := Color(0.62, 0.28, 0.18)
 const BRICKS := [Color(0.52, 0.27, 0.20), Color(0.58, 0.32, 0.22), Color(0.46, 0.25, 0.20)]
+const FacadeTrim = preload("res://world/generator/facade_trim.gd")
+const FacadeDoor = preload("res://world/generator/facade_door.gd")
+const FacadeWindows = preload("res://world/generator/facade_windows.gd")
+const SRC_BY_NAME := {
+    "Facade_wall_slab": "facade_decor.gd:build_slab",
+    "Facade_trim_plinth": "facade_trim.gd:face_trim",
+    "Facade_trim_cornice": "facade_trim.gd:face_trim",
+    "Facade_trim_corner": "facade_trim.gd:add_corner_posts",
+    "Facade_trim_bridge_wall": "facade_trim.gd:add_joint_bridges",
+    "Facade_trim_bridge_cornice": "facade_trim.gd:add_joint_bridges",
+    "Facade_trim_bridge_plinth": "facade_trim.gd:add_joint_bridges",
+    "Facade_window_frame": "facade_windows.gd:build",
+    "Facade_door_ring": "facade_door.gd:build",
+    "Facade_door_jamb": "facade_door.gd:build",
+    "Facade_door_threshold": "facade_door.gd:build",
+    "Facade_door_arch_bricks": "facade_door.gd:build",
+    "Facade_Quad": "facade_decor.gd:add_quad (двери, окна, ставни)",
+    "Facade_Wedge": "facade_trim.gd:face_trim",
+    "Facade_ArchBlock": "facade_door.gd:build",
+    "Facade_Arch": "facade_door.gd:build",
+}
 var box_xf: Array[Transform3D] = []
 var box_col: Array[Color] = []
+var tag_marks: Array = []
+
+
+func set_tag(tag: String) -> void:
+    if tag_marks.is_empty() or String(tag_marks[tag_marks.size() - 1][1]) != tag:
+        tag_marks.append([box_xf.size(), tag])
+
+
 var quad_xf: Array[Transform3D] = []
 var quad_col: Array[Color] = []
+var glass_xf: Array[Transform3D] = []
+var glass_col: Array[Color] = []
+var curtain_xf: Array = [[], [], []]
+var curtain_col: Array = [[], [], []]
+const CURTAIN_COLS := [Color(0.93, 0.90, 0.82), Color(0.80, 0.86, 0.92), Color(0.92, 0.80, 0.80), Color(0.88, 0.92, 0.84)]
+static var curtain_tex: Array = []
 var door_of: Dictionary = {}
 var arch_xf: Array[Transform3D] = []
 var arch_col: Array[Color] = []
@@ -205,6 +240,7 @@ func build_slab(origin: Vector3, n: Vector3, width: float, height: float, cuts: 
         for sv in grp["solid"]:
             var y0: float = sv[0]
             var y1: float = sv[1]
+            set_tag("wall/slab")
             add_box(origin, n, (gxa + gxb) * 0.5, (y0 + y1) * 0.5, Vector3(gxb - gxa, y1 - y0, LAYER + 0.02), color)
 
 
@@ -309,73 +345,12 @@ func build_face(origin: Vector3, n: Vector3, width: float, height: float, buildi
 
     build_slab(origin, n, width + 0.04, height - 0.03, cuts, base)
 
-    if has_door:
-        var lw: float = dx0 - (-width * 0.5)
-        var rw: float = width * 0.5 - dx1
-        if lw > 0.2:
-            add_box(top, n, (-width * 0.5 + dx0) * 0.5, PLINTH_H * 0.5, Vector3(lw, PLINTH_H, PLINTH_OUT), dark)
-        if rw > 0.2:
-            add_box(top, n, (dx1 + width * 0.5) * 0.5, PLINTH_H * 0.5, Vector3(rw, PLINTH_H, PLINTH_OUT), dark)
-    else:
-        add_box(top, n, 0.0, PLINTH_H * 0.5, Vector3(width, PLINTH_H, PLINTH_OUT), dark)
-    add_box(origin, n, 0.0, height - CORNICE_H * 0.5 + 0.05, Vector3(width + 0.04, CORNICE_H, LAYER + CORNICE_OUT), trim)
-    if building_id < 0:
-        var wdepth: float = LAYER + CORNICE_OUT
-        var wbas := Basis(t * (width + 0.04), Vector3.UP * WEDGE_RISE, n * wdepth)
-        wedge_xf.append(Transform3D(wbas, origin + Vector3.UP * (height + 0.05) - n * 0.02))
-        wedge_col.append(ROOF_TINT)
+    FacadeTrim.new(self).face_trim(origin, n, top, t, width, height, building_id, has_door, dx0, dx1, dark, trim)
 
-    for w in wins:
-        var wa: float = w[0]
-        var wyc: float = w[1]
-        var wwid: float = w[2]
-        var whei: float = w[3]
-        var wdep: float = w[4]
-        var wsh: bool = w[5]
-        var wtone: float = w[6]
-        var back: float = LAYER - wdep
-        if back > 0.01:
-            add_box(origin, n, wa, wyc, Vector3(wwid, whei, back + 0.02), base.darkened(0.05))
-        add_quad(origin, n, wa, wyc, wwid, whei, back + 0.03, Color(0.10, 0.13, 0.17) * wtone)
-        var fw: float = 0.1
-        add_box(top2, n, wa, wyc + whei * 0.5 + fw * 0.5, Vector3(wwid + fw * 2.0, fw, 0.07), frame)
-        add_box(top2, n, wa - (wwid * 0.5 + fw * 0.5), wyc, Vector3(fw, whei, 0.07), frame)
-        add_box(top2, n, wa + (wwid * 0.5 + fw * 0.5), wyc, Vector3(fw, whei, 0.07), frame)
-        add_box(top2, n, wa, wyc - whei * 0.5 - 0.05, Vector3(wwid + 0.35, 0.1, 0.16), frame)
-        if wsh:
-            add_quad(origin, n, wa - (wwid * 0.5 + fw + 0.25), wyc, 0.5, whei + 0.1, LAYER + 0.08, shutter)
-            add_quad(origin, n, wa + (wwid * 0.5 + fw + 0.25), wyc, 0.5, whei + 0.1, LAYER + 0.08, shutter)
+    FacadeWindows.new(self).build(origin, n, top2, wins, frame, shutter)
 
     if has_door:
-        var back_d: float = LAYER - door_d
-        var bas := Basis(t, Vector3.UP, n)
-        if door_arch:
-            var rr: float = ARCH_W * 0.5
-            var ysp: float = ARCH_H - rr
-            var brick: Color = BRICKS[rng.randi_range(0, BRICKS.size() - 1)]
-            block_xf.append(Transform3D(bas, origin + t * door_a))
-            block_col.append(base)
-            arch_xf.append(Transform3D(bas, origin + t * door_a + n * (back_d + 0.03)))
-            arch_col.append(wood)
-            for bi in range(11):
-                var th: float = PI * (float(bi) + 0.5) / 11.0
-                var rad: Vector3 = t * cos(th) + Vector3.UP * sin(th)
-                var tang: Vector3 = t * (-sin(th)) + Vector3.UP * cos(th)
-                var rm: float = rr + RING * 0.5
-                var bw: float = PI * (rr + RING * 0.25) / 11.0 * 0.95
-                var bpos: Vector3 = origin + t * door_a + Vector3.UP * ysp + rad * rm + n * (LAYER + 0.035)
-                box_xf.append(Transform3D(Basis(rad * RING, tang * bw, n * (0.11 - 0.01 * float(box_xf.size() % 2))), bpos))
-                var bc: Color = BRICKS[bi % BRICKS.size()]
-                box_col.append(bc.lightened(0.12 if bi % 2 == 0 else 0.0))
-            add_box(top2, n, door_a - (rr + RING * 0.5), ysp * 0.5, Vector3(RING, ysp, 0.07), brick)
-            add_box(top2, n, door_a + (rr + RING * 0.5), ysp * 0.5, Vector3(RING, ysp, 0.07), brick)
-        else:
-            add_quad(origin, n, door_a, DOOR_H * 0.5, DOOR_W, DOOR_H, back_d + 0.03, wood)
-            add_box(top2, n, door_a - (DOOR_W * 0.5 + 0.06), DOOR_H * 0.5, Vector3(0.12, DOOR_H, 0.07), trim)
-            add_box(top2, n, door_a + (DOOR_W * 0.5 + 0.06), DOOR_H * 0.5, Vector3(0.12, DOOR_H, 0.07), trim)
-            add_box(top2, n, door_a, DOOR_H + 0.06, Vector3(DOOR_W + 0.24, 0.12, 0.07), trim)
-        var tw: float = ARCH_W if door_arch else DOOR_W
-        add_box(origin + n * back_d, n, door_a, 0.05, Vector3(tw, 0.1, LAYER + 0.05 - back_d), dark.lightened(0.1))
+        FacadeDoor.new(self).build(origin, n, t, top2, base, wood, trim, dark, door_a, door_d, door_arch, rng)
 
 
 static func make_wedge() -> ArrayMesh:
@@ -522,85 +497,82 @@ func snap_pending() -> void:
             wnew = float(f["w"])
         var mid: Vector3 = (q0 + q1) * 0.5
         var org: Vector3 = f["o"]
+        var dbg_sh: float = (mid - org).dot(f["n"] as Vector3)
+        if absf(dbg_sh) > 0.05:
+            print("TDBG-SHIFT o=(%.2f,%.2f) n=(%d,%d) shift=%.2f" % [org.x, org.z, roundi((f["n"] as Vector3).x), roundi((f["n"] as Vector3).z), dbg_sh])
         build_face(Vector3(mid.x, org.y, mid.z), f["n"], wnew, f["h"], f["id"], f["c"])
     pending_faces.clear()
     print("DECOR snap=", snaps, " граней=", total)
 
 
-func corner_box(e: Vector3, na: Vector3, nb: Vector3, size: float, y0: float, hgt: float, from_off: float) -> Transform3D:
-    var bx: Vector3 = na * size
-    var bz: Vector3 = nb * size
-    if bx.dot(Vector3.UP.cross(bz)) < 0.0:
-        var tmp: Vector3 = bx
-        bx = bz
-        bz = tmp
-    var c: Vector3 = e + (na + nb) * (size * 0.5 + from_off) + Vector3.UP * (y0 + hgt * 0.5)
-    return Transform3D(Basis(bx, Vector3.UP * hgt, bz), c)
-
-
-func add_corner_posts() -> void:
-    var cnt: int = face_rec.size()
-    var sc: float = LAYER + 0.02
-    var sk: float = LAYER + CORNICE_OUT
-    var sp: float = LAYER + PLINTH_OUT - 0.02
-    for i in range(cnt):
-        var a: Dictionary = face_rec[i]
-        var na: Vector3 = a["n"]
-        var ta := Vector3(na.z, 0.0, -na.x)
-        var wa: float = float(a["w"])
-        for j in range(i + 1, cnt):
-            var b: Dictionary = face_rec[j]
-            var nb: Vector3 = b["n"]
-            if absf(na.dot(nb)) > 0.2:
-                continue
-            var tb := Vector3(nb.z, 0.0, -nb.x)
-            var wb: float = float(b["w"])
-            for sa in [-1.0, 1.0]:
-                var da: Vector3 = ta * float(sa)
-                var ea: Vector3 = (a["o"] as Vector3) + da * (wa * 0.5)
-                for sb in [-1.0, 1.0]:
-                    var db: Vector3 = tb * float(sb)
-                    var eb: Vector3 = (b["o"] as Vector3) + db * (wb * 0.5)
-                    if Vector2(ea.x - eb.x, ea.z - eb.z).length() > 0.2:
-                        continue
-                    if absf(ea.y - eb.y) > 0.5:
-                        continue
-                    if da.dot(nb) < 0.5 or db.dot(na) < 0.5:
-                        continue
-                    if absf(float(a["h"]) - float(b["h"])) > 0.05:
-                        continue
-                    var h: float = minf(float(a["h"]), float(b["h"]))
-                    var e: Vector3 = (ea + eb) * 0.5
-                    var base_c: Color = a["c"]
-                    if not OS.has_environment("NOPOST"):
-                        box_xf.append(corner_box(e, na, nb, sc - 0.02, 0.0, h, 0.0))
-                        box_col.append(base_c)
-                    box_xf.append(corner_box(e, na, nb, sk - 0.02, h - CORNICE_H + 0.05, CORNICE_H, 0.0))
-                    box_col.append(base_c.lightened(0.18))
-                    box_xf.append(corner_box(e, na, nb, sp, 0.0, PLINTH_H, 0.0))
-                    box_col.append(base_c.darkened(0.35))
-                    var c_post: Vector3 = e + (na + nb) * (sc * 0.5 - 0.02) + Vector3.UP * (h * 0.5)
-                    col_xf.append(Transform3D(Basis(ta, Vector3.UP, na), c_post))
-                    col_size.append(Vector3(sc, h, sc))
-
-
 func flush(parent: Node) -> void:
     snap_pending()
-    add_corner_posts()
+    var trim = FacadeTrim.new(self)
+    set_tag("trim/corner")
+    trim.add_corner_posts()
+    if not OS.has_environment("NOBRIDGE"):
+        trim.add_joint_bridges()
+    var roots: Dictionary = {}
+    for rn in ["window", "trim", "door", "wall"]:
+        var rnode := Node3D.new()
+        rnode.name = "Facade_" + String(rn).capitalize()
+        parent.add_child(rnode)
+        roots[rn] = rnode
+    var win_root: Node3D = roots["window"]
+    var cs_acc: float = 0.0
+    for xf in box_xf:
+        cs_acc += xf.origin.x * 1.3 + xf.origin.y * 2.1 + xf.origin.z * 3.7 + xf.basis.x.length() + xf.basis.y.length() * 1.7 + xf.basis.z.length() * 2.3
+    for xf in quad_xf:
+        cs_acc += xf.origin.x * 1.3 + xf.origin.y * 2.1 + xf.origin.z * 3.7 + xf.basis.x.length() + xf.basis.y.length() * 1.7
+    for xf in col_xf:
+        cs_acc += xf.origin.x * 0.7 + xf.origin.y * 1.9 + xf.origin.z * 2.9
+    print("DECOR контроль boxes=%d quads=%d cols=%d сумма=%.3f" % [box_xf.size(), quad_xf.size(), col_xf.size(), cs_acc])
     if not box_xf.is_empty():
         var mesh := BoxMesh.new()
         mesh.size = Vector3.ONE
-        make_instance(parent, mesh, box_xf, box_col)
+        var gx: Dictionary = {}
+        var gc: Dictionary = {}
+        var mi: int = 0
+        for bi in range(box_xf.size()):
+            while mi + 1 < tag_marks.size() and int(tag_marks[mi + 1][0]) <= bi:
+                mi += 1
+            var tg: String = "untagged"
+            if not tag_marks.is_empty() and int(tag_marks[0][0]) <= bi:
+                tg = String(tag_marks[mi][1])
+            if not gx.has(tg):
+                var ax: Array[Transform3D] = []
+                var ac: Array[Color] = []
+                gx[tg] = ax
+                gc[tg] = ac
+            gx[tg].append(box_xf[bi])
+            gc[tg].append(box_col[bi])
+        for tg2 in gx.keys():
+            make_instance(roots.get(String(tg2).get_slice("/", 0), parent), mesh, gx[tg2], gc[tg2], "Facade_" + String(tg2).replace("/", "_"))
     if not quad_xf.is_empty():
         var qm := QuadMesh.new()
         qm.size = Vector2.ONE
-        make_instance(parent, qm, quad_xf, quad_col)
+        make_instance(parent, qm, quad_xf, quad_col, "Facade_Quad")
+    for cvi in range(3):
+        if not curtain_xf[cvi].is_empty():
+            var cq := QuadMesh.new()
+            cq.size = Vector2.ONE
+            var cn := make_curtain_node(cq, curtain_xf[cvi], curtain_col[cvi], cvi)
+            cn.name = "Facade_window_curtain_%d" % cvi
+            cn.set_meta("src", "facade_decor.gd:add_curtain (окна)")
+            win_root.add_child(cn)
+    if not glass_xf.is_empty():
+        var gq := QuadMesh.new()
+        gq.size = Vector2.ONE
+        var gn := make_glass_node(gq, glass_xf, glass_col)
+        gn.name = "Facade_window_glass"
+        gn.set_meta("src", "facade_decor.gd:add_glass (окна)")
+        win_root.add_child(gn)
     if not wedge_xf.is_empty():
-        make_instance(parent, make_wedge(), wedge_xf, wedge_col)
+        make_instance(roots["trim"], make_wedge(), wedge_xf, wedge_col, "Facade_Wedge")
     if not block_xf.is_empty():
-        make_instance(parent, make_arch_block(ARCH_W * 0.5 + RING, ARCH_W * 0.5, ARCH_H - ARCH_W * 0.5, LAYER), block_xf, block_col)
+        make_instance(roots["door"], make_arch_block(ARCH_W * 0.5 + RING, ARCH_W * 0.5, ARCH_H - ARCH_W * 0.5, LAYER), block_xf, block_col, "Facade_ArchBlock")
     if not arch_xf.is_empty():
-        make_instance(parent, make_arch(ARCH_W, ARCH_H), arch_xf, arch_col)
+        make_instance(roots["door"], make_arch(ARCH_W, ARCH_H), arch_xf, arch_col, "Facade_Arch")
     if not col_xf.is_empty():
         var body := StaticBody3D.new()
         body.name = "FacadeCollision"
@@ -614,7 +586,7 @@ func flush(parent: Node) -> void:
         parent.add_child(body)
 
 
-func make_instance(parent: Node, mesh: Mesh, xforms: Array[Transform3D], cols: Array[Color]) -> void:
+func make_instance(parent: Node, mesh: Mesh, xforms: Array[Transform3D], cols: Array[Color], node_name: String = "") -> void:
     var mm := MultiMesh.new()
     mm.transform_format = MultiMesh.TRANSFORM_3D
     mm.use_colors = true
@@ -629,4 +601,69 @@ func make_instance(parent: Node, mesh: Mesh, xforms: Array[Transform3D], cols: A
     mat.vertex_color_use_as_albedo = true
     inst.material_override = mat
     inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    if node_name != "":
+        inst.name = node_name
+        if SRC_BY_NAME.has(node_name):
+            inst.set_meta("src", SRC_BY_NAME[node_name])
     parent.add_child(inst)
+
+
+func add_curtain(v: int, origin: Vector3, n: Vector3, along: float, yc: float, w: float, h: float, out: float, color: Color) -> void:
+    var t := Vector3(n.z, 0.0, -n.x)
+    var basis := Basis(t * w, Vector3.UP * h, n)
+    curtain_xf[v].append(Transform3D(basis, origin + t * along + Vector3.UP * yc + n * out))
+    curtain_col[v].append(color)
+
+
+func add_glass(origin: Vector3, n: Vector3, along: float, yc: float, w: float, h: float, out: float) -> void:
+    var t := Vector3(n.z, 0.0, -n.x)
+    var basis := Basis(t * w, Vector3.UP * h, n)
+    glass_xf.append(Transform3D(basis, origin + t * along + Vector3.UP * yc + n * out))
+    glass_col.append(Color(0.55, 0.70, 0.80, 0.22))
+
+
+func build_mm_node(mesh: Mesh, xforms: Array, cols: Array, mat: Material) -> MultiMeshInstance3D:
+    var mm := MultiMesh.new()
+    mm.transform_format = MultiMesh.TRANSFORM_3D
+    mm.use_colors = true
+    mm.mesh = mesh
+    mm.instance_count = xforms.size()
+    for i in range(xforms.size()):
+        mm.set_instance_transform(i, xforms[i])
+        mm.set_instance_color(i, cols[i])
+    var inst := MultiMeshInstance3D.new()
+    inst.multimesh = mm
+    inst.material_override = mat
+    inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    return inst
+
+
+func make_glass_node(mesh: Mesh, xforms: Array, cols: Array) -> MultiMeshInstance3D:
+    var mat := StandardMaterial3D.new()
+    mat.vertex_color_use_as_albedo = true
+    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    mat.roughness = 0.1
+    mat.metallic_specular = 0.8
+    return build_mm_node(mesh, xforms, cols, mat)
+
+
+func make_curtain_node(mesh: Mesh, xforms: Array, cols: Array, v: int) -> MultiMeshInstance3D:
+    if curtain_tex.is_empty():
+        for vi in range(3):
+            var img := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+            for x in range(64):
+                var fold: float = 0.80 + 0.20 * sin(float(x) * TAU / 8.0)
+                var on: bool = true
+                if vi == 1:
+                    on = x < 20 or x >= 44
+                elif vi == 2:
+                    on = x < 40
+                for y in range(64):
+                    img.set_pixel(x, y, Color(fold, fold, fold, 1.0 if on else 0.0))
+            curtain_tex.append(ImageTexture.create_from_image(img))
+    var mat := StandardMaterial3D.new()
+    mat.vertex_color_use_as_albedo = true
+    mat.albedo_texture = curtain_tex[v]
+    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+    mat.alpha_scissor_threshold = 0.5
+    return build_mm_node(mesh, xforms, cols, mat)

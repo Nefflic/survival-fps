@@ -998,7 +998,7 @@ func scan(node: Node, pt: Vector3, L: Array) -> void:
                         var ic: String = "-"
                         if mm.multimesh.use_colors:
                             ic = str(mm.multimesh.get_instance_color(i))
-                        L.append("  MULTI %s #%d aabb=%s цвет=%s" % [mm.get_path(), i, ib, ic])
+                        L.append("  MULTI %s #%d aabb=%s цвет=%s%s" % [mm.get_path(), i, ib, ic, ("  ИСТОЧНИК=" + String(mm.get_meta("src"))) if mm.has_meta("src") else ""])
     for ch in node.get_children():
         scan(ch, pt, L)
 

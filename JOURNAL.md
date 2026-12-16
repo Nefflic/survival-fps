@@ -701,3 +701,20 @@ A	run_seed.sh
 M	world/generator/facade_decor.gd
 ```
  3 files changed, 56 insertions(+), 27 deletions(-)
+
+## 2026-12-16 14:19 — Сохранение 2026-12-16 14:19
+Изменено:
+```
+M	finger_log.txt
+M	game/debug/finger.gd
+M	weapons/core/weapon_controller.gd
+M	world/generator/facade_decor.gd
+A	world/generator/facade_door.gd
+A	world/generator/facade_door.gd.uid
+A	world/generator/facade_trim.gd
+A	world/generator/facade_trim.gd.uid
+A	world/generator/facade_windows.gd
+A	world/generator/facade_windows.gd.uid
+M	world/generator/street_build.gd
+```
+ 11 files changed, 474 insertions(+), 146 deletions(-)
