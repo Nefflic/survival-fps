@@ -728,3 +728,12 @@ M	world/generator/facade_decor.gd
 M	world/generator/grid_generator.gd
 ```
  4 files changed, 79 insertions(+), 83 deletions(-)
+
+## 2026-12-22 18:28 — Сохранение 2026-12-22 18:28
+Изменено:
+```
+M	finger_log.txt
+M	game/debug/finger.gd
+M	world/generator/street_build.gd
+```
+ 3 files changed, 793 insertions(+), 28 deletions(-)

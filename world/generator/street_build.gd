@@ -12,6 +12,9 @@ const WALL_H: float = 4.5
 const COLUMN_MAX: float = 3.5
 const COLUMN_H: float = 6.0
 const COLUMN_COLOR: Color = Color(0.56, 0.55, 0.52)
+const TOWER_CHANCE: float = 0.35
+const TOWER_ROOF: Color = Color(0.30, 0.18, 0.14)
+const TOWER_BELL: Color = Color(0.62, 0.45, 0.18)
 const BUILDING_INSET: float = 0.0
 const TROPE_WIDTH: float = 5.0
 const OPEN_KINDS := ["u", "o", "P", "N"]
@@ -372,13 +375,18 @@ static func build_building_visuals(g) -> void:
 
 static func add_roof_surface(g, base: Vector3, tv: PackedVector3Array, color: Color, want_up: bool) -> void:
     var batches: Dictionary = g.get_meta("prism_batches", {})
-    var key: String = color.to_html()
+    var tex: bool = want_up and color.is_equal_approx(ROOF_COLOR)
+    var key: String = "roof_tex" if tex else color.to_html()
     if not batches.has(key):
-        batches[key] = {"color": color, "v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
+        batches[key] = {"color": color, "v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array(), "tex": tex, "uv": PackedVector2Array()}
     var batch: Dictionary = batches[key]
     var verts: PackedVector3Array = batch["v"]
     var norms: PackedVector3Array = batch["n"]
     var idx: PackedInt32Array = batch["i"]
+    var uvs: PackedVector2Array = batch["uv"]
+    var ymin: float = INF
+    for pt in tv:
+        ymin = minf(ymin, base.y + pt.y)
     var sgn: float = 1.0 if want_up else -1.0
     var n_tri: int = int(tv.size() / 3)
     for t in range(n_tri):
@@ -402,10 +410,22 @@ static func add_roof_surface(g, base: Vector3, tv: PackedVector3Array, color: Co
         verts.append(base + p2)
         for k in range(3):
             norms.append(out)
+        if tex:
+            var sy: float = sqrt(maxf(1.0 - out.y * out.y, 0.0))
+            var e3: Vector3 = Vector3.UP.cross(out)
+            if e3.length() > 0.001:
+                e3 = e3.normalized()
+            for q in [p0, p1, p2]:
+                var w: Vector3 = base + q
+                if sy > 0.05:
+                    uvs.append(Vector2(w.dot(e3) * 0.5, (w.y - ymin) / sy * 0.8333))
+                else:
+                    uvs.append(Vector2(w.x * 0.5, w.z * 0.8333))
         idx.append_array(PackedInt32Array([st, st + 1, st + 2]))
     batch["v"] = verts
     batch["n"] = norms
     batch["i"] = idx
+    batch["uv"] = uvs
     batches[key] = batch
     g.set_meta("prism_batches", batches)
 
@@ -923,6 +943,7 @@ const ARCH_SEGS: int = 12
 const ARCH_RISE: float = 1.5
 const ROOF_THICK: float = 0.14
 const BORDER_RUN: int = 3
+const BORDER_DEEP_CELLS: int = 3
 const ROOF_SMOOTH: float = 0.35
 
 
@@ -1353,10 +1374,14 @@ static func flush_prisms(g) -> void:
         arrays[Mesh.ARRAY_VERTEX] = batch["v"]
         arrays[Mesh.ARRAY_NORMAL] = batch["n"]
         arrays[Mesh.ARRAY_INDEX] = batch["i"]
+        if batch.get("tex", false):
+            arrays[Mesh.ARRAY_TEX_UV] = batch["uv"]
         var mesh := ArrayMesh.new()
         mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
         var mat := StandardMaterial3D.new()
         mat.albedo_color = batch["color"]
+        if batch.get("tex", false):
+            mat.albedo_texture = get_roof_tex()
         mat.cull_mode = BaseMaterial3D.CULL_DISABLED
         var inst := MeshInstance3D.new()
         inst.mesh = mesh
@@ -1443,7 +1468,7 @@ static func build_u_visuals_geo(g) -> void:
             var pc: PackedVector2Array = piece
             var look: Dictionary = building_look(g, piece_owner(g, c, pc))
             if cols.has(pc):
-                add_prism(g, base, pc, 0.0, COLUMN_H, COLUMN_COLOR)
+                build_column_piece(g, base, pc, c, look)
             else:
                 add_prism(g, base, pc, 0.0, float(look["height"]), look["color"])
         if decor == null:
@@ -1572,6 +1597,7 @@ static func build_trope_visuals(g) -> void:
     build_border_facades(g)
     build_trope_end_faces(g)
     build_roofs(g)
+    build_beacons(g)
     build_trope_arches(g)
     decor.flush(g.root)
     flush_prisms(g)
@@ -1626,6 +1652,396 @@ static func column_pieces(g, c: Vector2i) -> Array:
     return out
 
 
+static func add_visual_box_yaw(g, at: Vector3, size: Vector3, color: Color, yaw: float) -> void:
+    dbg_rec_box(g, at, size)
+    var visual := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    visual.mesh = mesh
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    visual.material_override = material
+    visual.position = at
+    visual.rotation.y = yaw
+    g.root.add_child(visual)
+
+
+static func clean_poly(pc: PackedVector2Array) -> PackedVector2Array:
+    var out := PackedVector2Array()
+    for p in pc:
+        if out.is_empty() or out[out.size() - 1].distance_to(p) >= 0.15:
+            out.append(p)
+    while out.size() > 3 and out[0].distance_to(out[out.size() - 1]) < 0.15:
+        out.remove_at(out.size() - 1)
+    return out
+
+
+static func inset_poly(pc: PackedVector2Array, d: float) -> PackedVector2Array:
+    pc = clean_poly(pc)
+    var n: int = pc.size()
+    if n < 3:
+        return PackedVector2Array()
+    var area: float = 0.0
+    for i in range(n):
+        var p: Vector2 = pc[i]
+        var q: Vector2 = pc[(i + 1) % n]
+        area += p.x * q.y - q.x * p.y
+    if absf(area) < 0.01:
+        return PackedVector2Array()
+    var sgn: float = 1.0 if area > 0.0 else -1.0
+    var out := PackedVector2Array()
+    for i in range(n):
+        var a: Vector2 = pc[(i + n - 1) % n]
+        var b: Vector2 = pc[i]
+        var c2: Vector2 = pc[(i + 1) % n]
+        var e1: Vector2 = b - a
+        var e2: Vector2 = c2 - b
+        if e1.length() < 0.001 or e2.length() < 0.001:
+            return PackedVector2Array()
+        var n1: Vector2 = Vector2(e1.y, -e1.x).normalized() * sgn
+        var n2: Vector2 = Vector2(e2.y, -e2.x).normalized() * sgn
+        var den: float = maxf(1.0 + n1.dot(n2), 0.15)
+        out.append(b + (n1 + n2) / den * d)
+    var area2: float = 0.0
+    for i in range(n):
+        var p2: Vector2 = out[i]
+        var q2: Vector2 = out[(i + 1) % n]
+        area2 += p2.x * q2.y - q2.x * p2.y
+    if area2 * area <= 0.0 or absf(area2) < 0.2:
+        return PackedVector2Array()
+    return out
+
+
+static func add_solid_prism(g, base: Vector3, poly: PackedVector2Array, y0: float, y1: float, color: Color, collide: bool = false) -> void:
+    if poly.size() < 3:
+        return
+    var tris: PackedInt32Array = Geometry2D.triangulate_polygon(poly)
+    if tris.is_empty():
+        return
+    var verts := PackedVector3Array()
+    var norms := PackedVector3Array()
+    var idx := PackedInt32Array()
+    for p in poly:
+        verts.append(base + Vector3(p.x, y1, p.y))
+        norms.append(Vector3.UP)
+    for ti in tris:
+        idx.append(ti)
+    var bs: int = verts.size()
+    for p in poly:
+        verts.append(base + Vector3(p.x, y0, p.y))
+        norms.append(Vector3.DOWN)
+    for ti in tris:
+        idx.append(bs + ti)
+    var cnt: int = poly.size()
+    for i in range(cnt):
+        var a: Vector2 = poly[i]
+        var b: Vector2 = poly[(i + 1) % cnt]
+        var d: Vector2 = b - a
+        if d.length() < 0.01:
+            continue
+        var nrm: Vector2 = Vector2(d.y, -d.x).normalized()
+        if Geometry2D.is_point_in_polygon((a + b) * 0.5 + nrm * 0.05, poly):
+            nrm = -nrm
+        var n3 := Vector3(nrm.x, 0.0, nrm.y)
+        var s0: int = verts.size()
+        verts.append(base + Vector3(a.x, y0, a.y))
+        verts.append(base + Vector3(b.x, y0, b.y))
+        verts.append(base + Vector3(b.x, y1, b.y))
+        verts.append(base + Vector3(a.x, y1, a.y))
+        for k in range(4):
+            norms.append(n3)
+        idx.append_array(PackedInt32Array([s0, s0 + 1, s0 + 2, s0, s0 + 2, s0 + 3]))
+    var arrays: Array = []
+    arrays.resize(Mesh.ARRAY_MAX)
+    arrays[Mesh.ARRAY_VERTEX] = verts
+    arrays[Mesh.ARRAY_NORMAL] = norms
+    arrays[Mesh.ARRAY_INDEX] = idx
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = color
+    mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+    var inst := MeshInstance3D.new()
+    inst.mesh = mesh
+    inst.material_override = mat
+    g.root.add_child(inst)
+    if collide:
+        var body = g.get_meta("solid_body", null)
+        if body == null or not is_instance_valid(body):
+            body = StaticBody3D.new()
+            body.name = "TowerSolidBody"
+            g.root.add_child(body)
+            g.set_meta("solid_body", body)
+        var shp: ConcavePolygonShape3D = mesh.create_trimesh_shape()
+        shp.backface_collision = true
+        var cs := CollisionShape3D.new()
+        cs.shape = shp
+        body.add_child(cs)
+
+
+static func add_contour_band(g, base: Vector3, pc: PackedVector2Array, y: float, hgt: float, thick: float, color: Color) -> void:
+    add_solid_prism(g, base, inset_poly(pc, thick), y, y + hgt, color)
+
+
+static func build_column_piece(g, base: Vector3, pc: PackedVector2Array, c: Vector2i, look: Dictionary) -> void:
+    var h: float = float(look["height"])
+    var col: Color = look["color"]
+    add_prism(g, base, pc, 0.0, h, col)
+    var dark: Color = col.darkened(0.35)
+    var light: Color = col.lightened(0.2)
+    var fd = load("res://world/generator/facade_decor.gd")
+    var plh: float = float(fd.PLINTH_H)
+    add_contour_band(g, base, pc, 0.0, plh, float(fd.PLINTH_OUT), dark)
+    add_contour_band(g, base, pc, h - 0.3, 0.35, 0.6, light)
+    var floors: int = maxi(roundi(h / 3.1), 1)
+    for fl in range(1, floors):
+        add_contour_band(g, base, pc, float(fl) * 3.1 - 0.1, 0.2, 0.1, light)
+    var roll: int = absi(hash(Vector3i(c.x, c.y, roundi(pc[0].x * 10.0)))) % 100
+    if roll >= int(TOWER_CHANCE * 100.0):
+        return
+    var inner: PackedVector2Array = inset_poly(pc, -0.3)
+    var n: int = inner.size()
+    if n < 3 or n > 6:
+        return
+    var cen := Vector2.ZERO
+    var best_len: float = 0.0
+    var yaw: float = 0.0
+    for i in range(n):
+        cen += inner[i]
+        var e: Vector2 = inner[(i + 1) % n] - inner[i]
+        if e.length() > best_len:
+            best_len = e.length()
+            yaw = atan2(-e.y, e.x)
+    cen /= float(n)
+    var bh: float = 2.4
+    var post: float = 0.35
+    add_solid_prism(g, base, inset_poly(pc, -0.1), h, h + 0.25, col, true)
+    for p in inner:
+        var pcm := CylinderMesh.new()
+        pcm.top_radius = post * 0.5
+        pcm.bottom_radius = post * 0.5
+        pcm.height = bh
+        pcm.radial_segments = 16
+        pcm.rings = 1
+        add_prim(g, base + Vector3(p.x, h + 0.25 + bh * 0.5, p.y), pcm, col, true)
+    var top: float = h + 0.25 + bh
+    add_solid_prism(g, base, inset_poly(pc, 0.15), top, top + 0.25, TOWER_ROOF, true)
+    var y: float = top + 0.25
+    y += add_tower_roof(g, base, inset_poly(pc, 0.15), Vector2(cos(yaw), -sin(yaw)), y)
+    y -= 0.05
+    var mid: Vector3 = base + Vector3(cen.x, 0.0, cen.y)
+    var rope := CylinderMesh.new()
+    rope.top_radius = 0.035
+    rope.bottom_radius = 0.035
+    rope.height = 0.4
+    rope.radial_segments = 8
+    rope.rings = 1
+    add_prim(g, mid + Vector3(0.0, top - 0.2, 0.0), rope, TOWER_ROOF, false)
+    var ud := Vector2(cos(yaw), -sin(yaw))
+    var cwf: bool = Geometry2D.is_polygon_clockwise(pc)
+    var bc: Vector3 = base + Vector3(cen.x, 0.0, cen.y)
+    var bm := CylinderMesh.new()
+    bm.top_radius = 0.24
+    bm.bottom_radius = 0.34
+    bm.height = 0.5
+    bm.radial_segments = 20
+    bm.rings = 1
+    add_prim(g, bc + Vector3(0.0, top - 0.6, 0.0), bm, TOWER_BELL, true)
+    var dm := SphereMesh.new()
+    dm.radius = 0.24
+    dm.height = 0.48
+    dm.radial_segments = 20
+    dm.rings = 8
+    add_prim(g, bc + Vector3(0.0, top - 0.35, 0.0), dm, TOWER_BELL, true)
+    var sp := CylinderMesh.new()
+    sp.top_radius = 0.04
+    sp.bottom_radius = 0.09
+    sp.height = 1.2
+    sp.radial_segments = 10
+    sp.rings = 1
+    add_prim(g, bc + Vector3(0.0, y + 0.15, 0.0), sp, TOWER_BELL, true)
+
+
+static var roof_tex: ImageTexture = null
+
+
+static func get_roof_tex() -> ImageTexture:
+    if roof_tex != null:
+        return roof_tex
+    var img := Image.create(64, 64, true, Image.FORMAT_RGB8)
+    for y in range(64):
+        var r: int = y >> 4
+        var yy: int = y & 15
+        var off: int = 8 if (r % 2) == 1 else 0
+        for x in range(64):
+            var xs: int = x + off
+            var xx: int = xs & 15
+            var shade: float = 1.0
+            if yy >= 14:
+                shade = 0.55
+            elif yy >= 12:
+                shade = 0.8
+            if xx == 0:
+                shade *= 0.7
+            var var_i: int = ((xs >> 4) + r * 3) % 3
+            shade *= 0.93 + 0.035 * float(var_i)
+            img.set_pixel(x, y, Color(shade, shade, shade))
+    img.generate_mipmaps()
+    roof_tex = ImageTexture.create_from_image(img)
+    return roof_tex
+
+
+static func add_prim(g, at: Vector3, mesh: Mesh, color: Color, collide: bool) -> void:
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = color
+    var inst := MeshInstance3D.new()
+    inst.mesh = mesh
+    inst.material_override = mat
+    inst.position = at
+    g.root.add_child(inst)
+    if collide:
+        var body = g.get_meta("solid_body", null)
+        if body == null or not is_instance_valid(body):
+            body = StaticBody3D.new()
+            body.name = "TowerSolidBody"
+            g.root.add_child(body)
+            g.set_meta("solid_body", body)
+        var shp: ConcavePolygonShape3D = mesh.create_trimesh_shape()
+        shp.backface_collision = true
+        var cs := CollisionShape3D.new()
+        cs.shape = shp
+        cs.position = at
+        body.add_child(cs)
+
+
+static func add_tower_roof(g, base: Vector3, poly: PackedVector2Array, u: Vector2, y0: float) -> float:
+    if poly.size() < 3:
+        return 0.0
+    var k: float = 0.7
+    var eave: float = 0.2
+    var v := Vector2(-u.y, u.x)
+    var u0: float = INF
+    var u1: float = -INF
+    var v0: float = INF
+    var v1: float = -INF
+    for p in poly:
+        u0 = minf(u0, p.dot(u))
+        u1 = maxf(u1, p.dot(u))
+        v0 = minf(v0, p.dot(v))
+        v1 = maxf(v1, p.dot(v))
+    u0 -= eave
+    u1 += eave
+    v0 -= eave
+    v1 += eave
+    var rise: float = minf(u1 - u0, v1 - v0) * 0.5 * k
+    var a2: Vector2 = u * u0 + v * v0
+    var b2: Vector2 = u * u1 + v * v0
+    var c2: Vector2 = u * u1 + v * v1
+    var d2: Vector2 = u * u0 + v * v1
+    var m2: Vector2 = u * ((u0 + u1) * 0.5) + v * ((v0 + v1) * 0.5)
+    var A := base + Vector3(a2.x, y0, a2.y)
+    var B := base + Vector3(b2.x, y0, b2.y)
+    var C := base + Vector3(c2.x, y0, c2.y)
+    var D := base + Vector3(d2.x, y0, d2.y)
+    var T := base + Vector3(m2.x, y0 + rise, m2.y)
+    var verts := PackedVector3Array()
+    var norms := PackedVector3Array()
+    var uvs := PackedVector2Array()
+    var idx := PackedInt32Array()
+    for tri in [[A, B, T], [B, C, T], [C, D, T], [D, A, T]]:
+        var p0: Vector3 = tri[0]
+        var p1: Vector3 = tri[1]
+        var p2: Vector3 = tri[2]
+        var e: Vector3 = (p1 - p0).normalized()
+        var sl: Vector3 = (p2 - (p0 + p1) * 0.5).normalized()
+        var q0 := Vector2.ZERO
+        var elen: float = (p1 - p0).length()
+        var slen: float = (p2 - (p0 + p1) * 0.5).length()
+        var su: float = float(maxi(roundi(elen / 0.5), 1)) / 4.0 / maxf(elen, 0.01)
+        var sv: float = float(maxi(roundi(slen / 0.3), 1)) / 4.0 / maxf(slen, 0.01)
+        var q1 := Vector2((p1 - p0).dot(e) * su, (p1 - p0).dot(sl) * sv)
+        var q2 := Vector2((p2 - p0).dot(e) * su, (p2 - p0).dot(sl) * sv)
+        var n: Vector3 = (p1 - p0).cross(p2 - p0)
+        var nup: Vector3 = n.normalized()
+        if nup.y < 0.0:
+            nup = -nup
+        if n.y > 0.0:
+            var tmp: Vector3 = p1
+            p1 = p2
+            p2 = tmp
+            var tq: Vector2 = q1
+            q1 = q2
+            q2 = tq
+        n = nup
+        var s0: int = verts.size()
+        verts.append(p0)
+        verts.append(p1)
+        verts.append(p2)
+        uvs.append(q0)
+        uvs.append(q1)
+        uvs.append(q2)
+        for q in range(3):
+            norms.append(n)
+        idx.append_array(PackedInt32Array([s0, s0 + 1, s0 + 2]))
+    var arrays: Array = []
+    arrays.resize(Mesh.ARRAY_MAX)
+    arrays[Mesh.ARRAY_VERTEX] = verts
+    arrays[Mesh.ARRAY_NORMAL] = norms
+    arrays[Mesh.ARRAY_TEX_UV] = uvs
+    arrays[Mesh.ARRAY_INDEX] = idx
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = ROOF_COLOR.darkened(0.1)
+    mat.albedo_texture = get_roof_tex()
+    mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+    var inst := MeshInstance3D.new()
+    inst.mesh = mesh
+    inst.material_override = mat
+    g.root.add_child(inst)
+    var body = g.get_meta("solid_body", null)
+    if body == null or not is_instance_valid(body):
+        body = StaticBody3D.new()
+        body.name = "TowerSolidBody"
+        g.root.add_child(body)
+        g.set_meta("solid_body", body)
+    var shp: ConcavePolygonShape3D = mesh.create_trimesh_shape()
+    shp.backface_collision = true
+    var cs := CollisionShape3D.new()
+    cs.shape = shp
+    body.add_child(cs)
+    var f0: Vector3 = A + Vector3(0.0, -0.01, 0.0)
+    var f1: Vector3 = B + Vector3(0.0, -0.01, 0.0)
+    var f2: Vector3 = C + Vector3(0.0, -0.01, 0.0)
+    var f3: Vector3 = D + Vector3(0.0, -0.01, 0.0)
+    var nn: Vector3 = (f1 - f0).cross(f2 - f0)
+    var sidx := PackedInt32Array([0, 1, 2, 0, 2, 3])
+    if nn.y < 0.0:
+        sidx = PackedInt32Array([0, 2, 1, 0, 3, 2])
+    var sarr: Array = []
+    sarr.resize(Mesh.ARRAY_MAX)
+    sarr[Mesh.ARRAY_VERTEX] = PackedVector3Array([f0, f1, f2, f3])
+    sarr[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.DOWN, Vector3.DOWN, Vector3.DOWN, Vector3.DOWN])
+    sarr[Mesh.ARRAY_INDEX] = sidx
+    var smesh := ArrayMesh.new()
+    smesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sarr)
+    var smat := StandardMaterial3D.new()
+    smat.albedo_color = Color(0.34, 0.23, 0.16)
+    var sinst := MeshInstance3D.new()
+    sinst.mesh = smesh
+    sinst.material_override = smat
+    g.root.add_child(sinst)
+    return rise
+
+
+static func bell_sq(cen: Vector2, u: Vector2, half: float, cw: bool) -> PackedVector2Array:
+    var v := Vector2(-u.y, u.x)
+    var q := PackedVector2Array([cen - u * half - v * half, cen + u * half - v * half, cen + u * half + v * half, cen - u * half + v * half])
+    if Geometry2D.is_polygon_clockwise(q) != cw:
+        q.reverse()
+    return q
+
+
 static func column_hit(g, c: Vector2i, mid: Vector2) -> bool:
     for pc in column_pieces(g, c):
         for gp in Geometry2D.offset_polygon(pc, 0.1):
@@ -1650,12 +2066,34 @@ static func border_edge_blocked(g, c: Vector2i, side: String) -> bool:
     return true
 
 
+const BORDER_MIN_DIFF: float = 1.0
+
+
+static func border_pick(plan, side: String, run: int, memo: Dictionary) -> int:
+    var key: String = "%s%d" % [side, run]
+    if memo.has(key):
+        return int(memo[key])
+    var n: int = plan.buildings.size()
+    var prev_h: float = -1000.0
+    if run > 0:
+        prev_h = float(plan.buildings[border_pick(plan, side, run - 1, memo)]["height"])
+    var idx: int = absi(hash([side, run])) % n
+    for t in range(n):
+        var cand: int = (idx + t) % n
+        if absf(float(plan.buildings[cand]["height"]) - prev_h) >= BORDER_MIN_DIFF:
+            idx = cand
+            break
+    memo[key] = idx
+    return idx
+
+
 static func build_border_facades(g) -> void:
     var decor = g.get_meta("facade_decor", null)
     var plan = g.get_meta("building_plan", null)
     if decor == null or plan == null or plan.buildings.is_empty():
         return
     var roofs: Dictionary = {}
+    var pick_memo: Dictionary = {}
     for key in g.skind.keys():
         var c: Vector2i = key
         if not is_open_street(g, c):
@@ -1666,12 +2104,22 @@ static func build_border_facades(g) -> void:
                 continue
             var lat: int = c.x if (side == "N" or side == "S") else c.y
             var run: int = floori(float(lat) / float(BORDER_RUN))
-            var idx: int = absi(hash([side, run])) % plan.buildings.size()
+            var idx: int = border_pick(plan, side, run, pick_memo)
             var look: Dictionary = plan.buildings[idx]
             var height: float = float(look["height"])
             var color: Color = look["color"]
             var dir: Vector3 = SIDE_VEC[side]
             var depth: float = 3.0
+            var kdeep: int = 0
+            var probe: Vector2i = nb
+            while kdeep < BORDER_DEEP_CELLS:
+                if g.skind.has(probe) or has_building(g, probe):
+                    break
+                if not (g.cells.has(probe) or g.root.get_node_or_null("Filler_%d_%d" % [probe.x, probe.y]) != null):
+                    break
+                kdeep += 1
+                probe += g.DIRS[side]
+            depth = maxf(depth, float(kdeep) * CELL)
             var face_at: Vector3 = g.cell_world(c) + dir * (CELL * 0.5 + BUILDING_INSET)
             var center: Vector3 = face_at + dir * (depth * 0.5) + Vector3(0.0, height * 0.5, 0.0)
             var size := Vector3(CELL, height, depth)
@@ -1863,3 +2311,179 @@ static func dbg_dump_tropes(g) -> void:
                 var o: Vector3 = e["o"] - base
                 if absf(o.x) < 6.05 and absf(o.z) < 6.05:
                     print("TDBG   грань o=(%.2f,%.2f) n=(%d,%d) w=%.2f %s" % [o.x, o.z, roundi(e["n"].x), roundi(e["n"].z), float(e["w"]), e["who"]])
+
+
+const BEACON_BASE_H: float = 9.0
+const BEACON_FIRE: Dictionary = {"C": Color(1.0, 0.55, 0.15), "K": Color(0.35, 0.85, 1.0)}
+const BEACON_WIDTHS: Array = [0.0, 8.6, 6.4, 4.4]
+const BEACON_HEIGHTS: Array = [0.0, 7.5, 6.5, 5.5]
+
+
+static func build_beacons(g) -> void:
+    var specs: Array = [["C", ["S", "N", "E", "W"]], ["K", ["N", "S", "E", "W"]]]
+    var done: Dictionary = {}
+    for spec in specs:
+        var tag: String = spec[0]
+        var origins: Array = []
+        for key in g.skind.keys():
+            if String(g.skind[key]) == tag:
+                origins.append(key)
+        if origins.is_empty() and tag == "C":
+            origins.append(g.START_CELL)
+        for o in origins:
+            var oc: Vector2i = o
+            for side in spec[1]:
+                var n: Vector2i = oc + g.DIRS[side]
+                if g.cells.has(n) or g.skind.has(n) or has_building(g, n) or done.has(n):
+                    continue
+                add_beacon(g, n, BEACON_FIRE[tag], tag)
+                done[n] = true
+                print("[beacon] ", tag, " от ", oc, " башня в ", n)
+                break
+
+
+static func beacon_sq(half: float) -> PackedVector2Array:
+    return PackedVector2Array([Vector2(-half, -half), Vector2(half, -half), Vector2(half, half), Vector2(-half, half)])
+
+
+static func beacon_look(g, c: Vector2i) -> Dictionary:
+    var plan = g.get_meta("building_plan", null)
+    var sum: float = 0.0
+    var cnt: int = 0
+    var col: Color = Plan.PALETTE[1]
+    if plan != null:
+        for dx in range(-2, 3):
+            for dy in range(-2, 3):
+                var m: Vector2i = c + Vector2i(dx, dy)
+                if plan.id_of.has(m):
+                    var b: Dictionary = plan.buildings[int(plan.id_of[m])]
+                    sum += float(b["height"])
+                    cnt += 1
+                    col = b["color"]
+    var h: float = BEACON_BASE_H
+    if cnt > 0:
+        h = snappedf(sum / float(cnt), 0.25)
+    return {"height": h, "color": col}
+
+
+static func beacon_windows(g, base: Vector3, half: float, y0: float, hh: float, tier: int) -> void:
+    var cols: int = 3 if tier == 0 else (2 if tier < 3 else 1)
+    var rows: Array = [0.38, 0.78] if tier == 0 else [0.5]
+    var ww: float = 0.55 if tier < 3 else 0.28
+    var wh: float = 0.95 if tier < 3 else 1.3
+    var frame := Color(0.86, 0.80, 0.68)
+    var glass := Color(0.12, 0.14, 0.18)
+    var spacing: float = 2.0 * half / float(cols + 1)
+    for nrm in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+        var n: Vector3 = nrm
+        var along := Vector3(n.z, 0.0, -n.x)
+        var on_x: bool = absf(n.x) > 0.5
+        for k in range(cols):
+            var off: float = float(k + 1) * spacing - half
+            for r in rows:
+                var yy: float = y0 + hh * float(r)
+                var p: Vector3 = base + along * off + Vector3(0.0, yy, 0.0)
+                var fs: Vector3 = Vector3(0.12, wh + 0.3, ww + 0.3) if on_x else Vector3(ww + 0.3, wh + 0.3, 0.12)
+                var gs: Vector3 = Vector3(0.12, wh, ww) if on_x else Vector3(ww, wh, 0.12)
+                add_visual_box(g, p + n * (half + 0.03), fs, frame)
+                add_visual_box(g, p + n * (half + 0.07), gs, glass)
+
+
+static func add_beacon(g, c: Vector2i, fire: Color, tag: String) -> void:
+    var look: Dictionary = beacon_look(g, c)
+    var base: Vector3 = g.cell_world(c)
+    var wall: Color = look["color"]
+    var dark: Color = wall.darkened(0.35)
+    var light: Color = wall.lightened(0.2)
+    var y: float = 0.0
+    var half: float = 0.0
+    var tiers: int = BEACON_WIDTHS.size()
+    for i in range(tiers):
+        var w: float = float(BEACON_WIDTHS[i])
+        var hh: float = float(BEACON_HEIGHTS[i])
+        if i == 0:
+            w = CELL - 0.3
+            hh = float(look["height"])
+        half = w * 0.5
+        var col: Color = wall if i % 2 == 0 else wall.lightened(0.08)
+        add_solid_prism(g, base, beacon_sq(half), y, y + hh, col, true)
+        if i == 0:
+            add_solid_prism(g, base, beacon_sq(half + 0.12), 0.0, 0.8, dark, true)
+        beacon_windows(g, base, half, y, hh, i)
+        add_visual_box(g, base + Vector3(0.0, y + hh - 0.05, 0.0), Vector3(w + 0.6, 0.35, w + 0.6), light)
+        if i < tiers - 1:
+            add_tower_roof(g, base, beacon_sq(half), Vector2(1.0, 0.0), y + hh + 0.12)
+        y += hh
+    var pw: float = half + 0.3
+    var py: float = y + 0.125 + 0.55
+    for s in [-1.0, 1.0]:
+        var sf: float = float(s)
+        add_visual_box(g, base + Vector3(0.0, py, sf * (pw - 0.125)), Vector3(pw * 2.0, 1.1, 0.25), wall)
+        add_visual_box(g, base + Vector3(sf * (pw - 0.125), py, 0.0), Vector3(0.25, 1.1, pw * 2.0 - 0.5), wall)
+        for t in [-1.0, 1.0]:
+            add_visual_box(g, base + Vector3(sf * (pw - 0.2), y + 0.125 + 0.75, float(t) * (pw - 0.2)), Vector3(0.4, 1.5, 0.4), light)
+    var bowl := CylinderMesh.new()
+    bowl.top_radius = 1.2
+    bowl.bottom_radius = 0.7
+    bowl.height = 0.8
+    bowl.radial_segments = 24
+    bowl.rings = 1
+    add_prim(g, base + Vector3(0.0, y + 0.55, 0.0), bowl, dark, false)
+
+    var node := Node3D.new()
+    node.name = "BeaconFire_%s_%d_%d" % [tag, c.x, c.y]
+    node.position = base + Vector3(0.0, y + 1.5, 0.0)
+    var soft := Gradient.new()
+    soft.offsets = PackedFloat32Array([0.0, 1.0])
+    soft.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+    var gt := GradientTexture2D.new()
+    gt.gradient = soft
+    gt.fill = GradientTexture2D.FILL_RADIAL
+    gt.fill_from = Vector2(0.5, 0.5)
+    gt.fill_to = Vector2(1.0, 0.5)
+    gt.width = 64
+    gt.height = 64
+    var pm := StandardMaterial3D.new()
+    pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    pm.vertex_color_use_as_albedo = true
+    pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+    pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+    pm.albedo_texture = gt
+    var quad := QuadMesh.new()
+    quad.size = Vector2(1.0, 1.0)
+    quad.material = pm
+    var ramp := Gradient.new()
+    ramp.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+    ramp.colors = PackedColorArray([Color(1.0, 0.92, 0.45, 0.95), Color(fire.r, fire.g, fire.b, 0.85), Color(fire.r * 0.25, fire.g * 0.15, fire.b * 0.15, 0.0)])
+    var shrink := Curve.new()
+    shrink.add_point(Vector2(0.0, 1.0))
+    shrink.add_point(Vector2(1.0, 0.25))
+    var p := CPUParticles3D.new()
+    p.amount = 72
+    p.lifetime = 1.2
+    p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+    p.emission_sphere_radius = 0.7
+    p.direction = Vector3.UP
+    p.spread = 10.0
+    p.initial_velocity_min = 1.5
+    p.initial_velocity_max = 3.4
+    p.gravity = Vector3(0.0, 2.0, 0.0)
+    p.scale_amount_min = 1.2
+    p.scale_amount_max = 2.4
+    p.scale_amount_curve = shrink
+    p.mesh = quad
+    p.color_ramp = ramp
+    node.add_child(p)
+    var lamp := OmniLight3D.new()
+    lamp.light_color = fire
+    lamp.light_energy = 3.0
+    lamp.omni_range = 45.0
+    lamp.position = Vector3(0.0, 1.0, 0.0)
+    node.add_child(lamp)
+    g.root.add_child(node)
+    var tw: Tween = lamp.create_tween()
+    tw.set_loops()
+    tw.tween_property(lamp, "light_energy", 4.2, 0.13)
+    tw.tween_property(lamp, "light_energy", 2.4, 0.17)
+    tw.tween_property(lamp, "light_energy", 3.5, 0.11)

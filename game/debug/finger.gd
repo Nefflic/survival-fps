@@ -34,6 +34,14 @@ var cross_hidden: bool = false
 var tri_cache: Dictionary = {}
 var wcross: Control = null
 var wcross_hidden: bool = false
+const AREA_PAD_Y := 0.5
+const AREA_DIST := 1.0
+var area_cursor: MeshInstance3D = null
+var area_fill: MeshInstance3D = null
+var area_tick: float = 0.0
+var area_cur_pt: Vector3 = Vector3.ZERO
+var area_cur_ok: bool = false
+var quiet_ray: bool = false
 
 
 func _ready() -> void:
@@ -139,9 +147,9 @@ func update_cross(on: bool) -> void:
 func refresh_hud() -> void:
     if area_mode:
         var which: String = "B" if area_has_a else "A"
-        hud.text = "ОБЛАСТЬ: ЛКМ - угол %s, ПКМ - отмена угла/метки, V - обычный режим, 0 - выйти" % which
+        hud.text = "ОБЛАСТЬ: ЛКМ - угол %s, ПКМ - отмена угла/метки, V/M - обычный режим, 0 - выйти" % which
     else:
-        hud.text = "ПАЛЕЦ: меток %d | ЛКМ - поставить, ПКМ - убрать, СКМ - вернуть, V - область, 0 - выйти" % marks.size()
+        hud.text = "ПАЛЕЦ: меток %d | ЛКМ - поставить, ПКМ - убрать, СКМ - вернуть, V/M - область, 0 - выйти" % marks.size()
 
 
 func flash(msg: String) -> void:
@@ -150,11 +158,119 @@ func flash(msg: String) -> void:
     refresh_hud()
 
 
+func make_cursor() -> void:
+    if is_instance_valid(area_cursor):
+        return
+    var sph := MeshInstance3D.new()
+    var sm := SphereMesh.new()
+    sm.radius = 0.06
+    sm.height = 0.12
+    var mt := StandardMaterial3D.new()
+    mt.albedo_color = Color(1.0, 0.9, 0.1)
+    mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mt.no_depth_test = true
+    sph.mesh = sm
+    sph.material_override = mt
+    sph.name = "finger_cursor"
+    sph.top_level = true
+    sph.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(sph)
+    area_cursor = sph
+
+
+func drop_cursor() -> void:
+    if is_instance_valid(area_cursor):
+        area_cursor.queue_free()
+    area_cursor = null
+
+
+func make_fill() -> MeshInstance3D:
+    var bm := BoxMesh.new()
+    bm.size = Vector3.ONE
+    var mt := StandardMaterial3D.new()
+    mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mt.albedo_color = Color(1.0, 0.9, 0.1, 0.25)
+    mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+    var mi := MeshInstance3D.new()
+    mi.mesh = bm
+    mi.material_override = mt
+    mi.name = "finger_area_fill"
+    mi.top_level = true
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(mi)
+    area_fill = mi
+    return mi
+
+
+func area_box(a: Vector3, b: Vector3) -> AABB:
+    var lo := Vector3(minf(a.x, b.x), minf(a.y, b.y) - AREA_PAD_Y, minf(a.z, b.z))
+    var hi := Vector3(maxf(a.x, b.x), maxf(a.y, b.y) + AREA_PAD_Y, maxf(a.z, b.z))
+    return AABB(lo, hi - lo)
+
+
+func update_area_live(delta: float) -> void:
+    var cam := get_viewport().get_camera_3d()
+    area_cur_pt = cam.global_position - cam.global_transform.basis.z * AREA_DIST
+    area_cur_ok = true
+    make_cursor()
+    area_cursor.visible = area_cur_ok
+    if area_cur_ok:
+        area_cursor.global_position = area_cur_pt
+    if area_has_a and area_cur_ok and is_instance_valid(area_fill):
+        var bx: AABB = area_box(area_pa, area_cur_pt)
+        var sz: Vector3 = bx.size.max(Vector3(0.05, 0.05, 0.05))
+        area_fill.global_transform = Transform3D(Basis.from_scale(sz), bx.get_center())
+
+
+func append_inside(L: Array, a: Vector3, b: Vector3) -> void:
+    var box: AABB = area_box(a, b)
+    var cam := get_viewport().get_camera_3d()
+    var found: Array = []
+    var stack: Array = [get_tree().root]
+    while not stack.is_empty():
+        var nd: Node = stack.pop_back()
+        if nd == self or (cam != null and nd == cam):
+            continue
+        for ch in nd.get_children():
+            stack.append(ch)
+        if nd is MeshInstance3D:
+            var mi: MeshInstance3D = nd
+            if mi.mesh == null or mi.mesh is ImmediateMesh or not mi.is_visible_in_tree():
+                continue
+            var wb: AABB = mi.global_transform * mi.mesh.get_aabb()
+            if box.encloses(wb):
+                var col: String = ""
+                if mi.material_override is StandardMaterial3D:
+                    col = str((mi.material_override as StandardMaterial3D).albedo_color)
+                found.append("  MESH %s aabb=%s цвет=%s" % [mi.get_path(), wb, col])
+        elif nd is MultiMeshInstance3D:
+            var mm: MultiMesh = (nd as MultiMeshInstance3D).multimesh
+            if mm == null or mm.mesh == null or not (nd as Node3D).is_visible_in_tree():
+                continue
+            var gt: Transform3D = (nd as Node3D).global_transform
+            var ma: AABB = mm.mesh.get_aabb()
+            var cnt: int = 0
+            for i in range(mm.instance_count):
+                var ib: AABB = gt * mm.get_instance_transform(i) * ma
+                if box.encloses(ib):
+                    cnt += 1
+            if cnt > 0:
+                var src: String = String(nd.get_meta("src")) if nd.has_meta("src") else ""
+                found.append("  MULTI %s внутри=%d из %d ИСТОЧНИК=%s" % [nd.get_path(), cnt, mm.instance_count, src])
+    L.append("ОБЪЕКТЫ ЦЕЛИКОМ В БОКСЕ: %d, бокс=%s" % [found.size(), box])
+    for i in range(mini(found.size(), 60)):
+        L.append(found[i])
+    if found.size() > 60:
+        L.append("  ... ещё %d" % (found.size() - 60))
+
+
 func reset_area() -> void:
     for nd in area_nodes:
         if is_instance_valid(nd):
             nd.queue_free()
     area_nodes.clear()
+    area_fill = null
     area_has_a = false
 
 
@@ -173,7 +289,7 @@ func _input(event: InputEvent) -> void:
         exit_for_weapon_switch()
         return
     if event is InputEventKey and event.pressed and not event.echo:
-        if finger_mode and event.keycode == KEY_V:
+        if finger_mode and (event.keycode == KEY_V or event.keycode == KEY_M):
             area_mode = not area_mode
             reset_area()
             refresh_hud()
@@ -218,6 +334,10 @@ func _process(_delta: float) -> void:
         if cam != null:
             hand.global_transform = cam.global_transform * hand_local()
     update_cross(finger_mode and captured)
+    if finger_mode and area_mode and captured and cam != null:
+        update_area_live(_delta)
+    elif area_cursor != null:
+        drop_cursor()
     if finger_mode:
         if cam != null:
             cam.fov = saved_fov
@@ -561,6 +681,21 @@ func ignore_collider(col: Object) -> bool:
     return false
 
 
+func marker_ids() -> Dictionary:
+    var ids: Dictionary = {}
+    var src: Array = []
+    src.append_array(nodes)
+    src.append(area_nodes)
+    for e in src:
+        if e is Array:
+            for x in e:
+                if is_instance_valid(x) and x is Object:
+                    ids[(x as Object).get_instance_id()] = true
+        elif is_instance_valid(e) and e is Object:
+            ids[(e as Object).get_instance_id()] = true
+    return ids
+
+
 func mesh_ray_hit(origin: Vector3, dir: Vector3) -> Dictionary:
     var cam := get_viewport().get_camera_3d()
     var best: Dictionary = {}
@@ -568,10 +703,11 @@ func mesh_ray_hit(origin: Vector3, dir: Vector3) -> Dictionary:
     var n_mesh: int = 0
     var n_aabb: int = 0
     var classes: Dictionary = {}
+    var skip: Dictionary = marker_ids()
     var stack: Array = [get_tree().root]
     while not stack.is_empty():
         var nd: Node = stack.pop_back()
-        if nd == self or (cam != null and nd == cam):
+        if nd == self or (cam != null and nd == cam) or skip.has(nd.get_instance_id()):
             continue
         for ch in nd.get_children():
             stack.append(ch)
@@ -607,7 +743,7 @@ func mesh_ray_hit(origin: Vector3, dir: Vector3) -> Dictionary:
                 nrm_g = -nrm_g
             best_d = d
             best = {"position": pos_g, "normal": nrm_g, "collider": mi, "shape": 0, "rid": RID()}
-    print("RAYMESH мешей=", n_mesh, " по AABB=", n_aabb, " классы=", classes, " попадание=", (best["collider"] as Node).get_path() if not best.is_empty() else "нет")
+    if not quiet_ray: print("RAYMESH мешей=", n_mesh, " по AABB=", n_aabb, " классы=", classes, " попадание=", (best["collider"] as Node).get_path() if not best.is_empty() else "нет")
     return best
 
 
@@ -655,6 +791,23 @@ func cross_debug() -> void:
                 print("CROSS3D ", n3.get_path(), " pos=", n3.global_position)
 
 
+func ray_hit_full(cam: Camera3D) -> Dictionary:
+    var phys: Dictionary = ray_hit(cam)
+    var center := get_viewport().get_visible_rect().size * 0.5
+    var origin := cam.project_ray_origin(center)
+    var dir := cam.project_ray_normal(center)
+    var mh: Dictionary = mesh_ray_hit(origin, dir)
+    if mh.is_empty():
+        return phys
+    if phys.is_empty():
+        return mh
+    var dp: float = origin.distance_to(phys["position"])
+    var dm: float = origin.distance_to(mh["position"])
+    if dm < dp - 0.03:
+        return mh
+    return phys
+
+
 func ray_debug(cam: Camera3D) -> void:
     var center := get_viewport().get_visible_rect().size * 0.5
     var o := cam.project_ray_origin(center)
@@ -676,7 +829,7 @@ func mark() -> void:
     var cam := get_viewport().get_camera_3d()
     if cam == null:
         return
-    var hit: Dictionary = ray_hit(cam)
+    var hit: Dictionary = ray_hit_full(cam)
     if hit.is_empty():
         ray_debug(cam)
         cross_debug()
@@ -853,18 +1006,14 @@ func area_click() -> void:
     var cam := get_viewport().get_camera_3d()
     if cam == null:
         return
-    var hit: Dictionary = ray_hit(cam)
-    if hit.is_empty():
-        flash("нет попадания в объект, угол не поставлен")
-        return
-    var pt: Vector3 = hit["position"]
-    var nrm: Vector3 = hit["normal"]
-    var cell: Vector2i = cell_of(pt - nrm * 0.8)
+    var pt: Vector3 = cam.global_position - cam.global_transform.basis.z * AREA_DIST
+    var cell: Vector2i = cell_of(pt)
     if not area_has_a:
         area_a = cell
         area_pa = pt
         area_has_a = true
         area_nodes = make_marker(pt, 0, "A")
+        area_nodes.append(make_fill())
         refresh_hud()
         return
     var x0: int = mini(area_a.x, cell.x)
@@ -910,6 +1059,7 @@ func area_click() -> void:
         L.append("ЗДАНИЯ В ОБЛАСТИ:")
         for bid in bmap.keys():
             L.append("  id=%s высота=%s цвет=%s клетки=%s" % [bid, bmap[bid]["h"], bmap[bid]["col"], ", ".join(bmap[bid]["cells"])])
+    append_inside(L, area_pa, pt)
     marks.append("\n".join(L))
     var wcx: float = (float(x0 + x1) * 0.5 - float(START_X)) * CELL_SIZE
     var wcz: float = -(float(y0 + y1) * 0.5) * CELL_SIZE
