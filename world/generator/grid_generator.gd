@@ -1110,39 +1110,68 @@ func build_walls() -> void:
                 if street_mode and String(skind.get(c, "")) == "T":
                     wall_body.get_child(0).visible = false
             if wall_body.get_child(0).visible:
-                add_deco_wall(wall_body, size)
+                add_deco_wall(wall_body, size, wall_style_for(c))
 
 
-func add_deco_wall(body: Node3D, size: Vector3) -> void:
+const WALL_STYLES: Dictionary = {
+    "street": {
+        "color": Color(0.52, 0.27, 0.20),
+        "rough": 0.95,
+        "thick": 0.5,
+        "cap": true,
+        "cap_color": Color(0.30, 0.20, 0.16),
+        "cap_rough": 0.9,
+        "cap_h": 0.25,
+        "cap_thick": 0.7,
+    },
+}
+
+
+func wall_style_for(_c: Vector2i) -> String:
+    return "street"
+
+
+func add_deco_wall(body: Node3D, size: Vector3, style_name: String = "street") -> void:
     print("DECO wall ", body.name)
-    body.get_child(0).visible = false
+    if not WALL_STYLES.has(style_name):
+        return
+    var style: Dictionary = WALL_STYLES[style_name]
     var thin_x: bool = size.x < size.z
     var thick := Vector3(size.x, size.y, size.z)
-    var cap := Vector3(size.x, 0.25, size.z)
+    var t: float = style["thick"]
     if thin_x:
-        thick.x = 0.5
-        cap.x = 0.7
+        thick.x = t
     else:
-        thick.z = 0.5
-        cap.z = 0.7
-    var brick := StandardMaterial3D.new()
-    brick.albedo_color = Color(0.52, 0.27, 0.20)
-    brick.roughness = 0.95
-    var cap_mat := StandardMaterial3D.new()
-    cap_mat.albedo_color = Color(0.30, 0.20, 0.16)
-    cap_mat.roughness = 0.9
+        thick.z = t
+    var wall_mi := body.get_child(0) as MeshInstance3D
     var bm := BoxMesh.new()
     bm.size = thick
-    var wall_mi := MeshInstance3D.new()
     wall_mi.mesh = bm
-    wall_mi.material_override = brick
-    body.add_child(wall_mi)
+    var wall_mat := StandardMaterial3D.new()
+    wall_mat.albedo_color = style["color"]
+    wall_mat.roughness = style["rough"]
+    wall_mi.material_override = wall_mat
+    wall_mi.visible = true
+    var inset: float = ((thick.x - size.x) if thin_x else (thick.z - size.z)) * 0.5
+    body.set_meta("fx_inset", inset)
+    body.set_meta("fx_axis", Vector3.RIGHT if thin_x else Vector3.BACK)
+    if not bool(style["cap"]):
+        return
+    var cap := Vector3(size.x, float(style["cap_h"]), size.z)
+    var ct: float = style["cap_thick"]
+    if thin_x:
+        cap.x = ct
+    else:
+        cap.z = ct
+    var cap_mat := StandardMaterial3D.new()
+    cap_mat.albedo_color = style["cap_color"]
+    cap_mat.roughness = style["cap_rough"]
     var cm := BoxMesh.new()
     cm.size = cap
     var cap_mi := MeshInstance3D.new()
     cap_mi.mesh = cm
     cap_mi.material_override = cap_mat
-    cap_mi.position = Vector3(0.0, size.y * 0.5 + 0.125, 0.0)
+    cap_mi.position = Vector3(0.0, size.y * 0.5 + cap.y * 0.5, 0.0)
     body.add_child(cap_mi)
 
 

@@ -718,3 +718,13 @@ A	world/generator/facade_windows.gd.uid
 M	world/generator/street_build.gd
 ```
  11 files changed, 474 insertions(+), 146 deletions(-)
+
+## 2026-12-22 16:41 — Сохранение 2026-12-22 16:41
+Изменено:
+```
+M	finger_log.txt
+M	weapons/core/weapon_controller.gd
+M	world/generator/facade_decor.gd
+M	world/generator/grid_generator.gd
+```
+ 4 files changed, 79 insertions(+), 83 deletions(-)

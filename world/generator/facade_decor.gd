@@ -64,6 +64,7 @@ func set_tag(tag: String) -> void:
 
 var quad_xf: Array[Transform3D] = []
 var quad_col: Array[Color] = []
+var quad_root: Array[String] = []
 var glass_xf: Array[Transform3D] = []
 var glass_col: Array[Color] = []
 var curtain_xf: Array = [[], [], []]
@@ -97,6 +98,7 @@ func add_quad(origin: Vector3, n: Vector3, along: float, yc: float, w: float, h:
     var basis := Basis(t * w, Vector3.UP * h, n)
     quad_xf.append(Transform3D(basis, origin + t * along + Vector3.UP * yc + n * out))
     quad_col.append(color)
+    quad_root.append(String(tag_marks[tag_marks.size() - 1][1]).get_slice("/", 0) if not tag_marks.is_empty() else "")
 
 
 var dbg_on: bool = true
@@ -551,7 +553,23 @@ func flush(parent: Node) -> void:
     if not quad_xf.is_empty():
         var qm := QuadMesh.new()
         qm.size = Vector2.ONE
-        make_instance(parent, qm, quad_xf, quad_col, "Facade_Quad")
+        if quad_root.size() != quad_xf.size():
+            make_instance(parent, qm, quad_xf, quad_col, "Facade_Quad")
+        else:
+            var qx: Dictionary = {}
+            var qc: Dictionary = {}
+            for qi in range(quad_xf.size()):
+                var rk: String = quad_root[qi] if roots.has(quad_root[qi]) else ""
+                if not qx.has(rk):
+                    var ax2: Array[Transform3D] = []
+                    var ac2: Array[Color] = []
+                    qx[rk] = ax2
+                    qc[rk] = ac2
+                qx[rk].append(quad_xf[qi])
+                qc[rk].append(quad_col[qi])
+            for rk2 in qx.keys():
+                print("DECOR quads корень=%s шт=%d" % [rk2, qx[rk2].size()])
+                make_instance(roots.get(rk2, parent), qm, qx[rk2], qc[rk2], "Facade_Quad")
     for cvi in range(3):
         if not curtain_xf[cvi].is_empty():
             var cq := QuadMesh.new()
