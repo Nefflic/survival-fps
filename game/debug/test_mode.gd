@@ -125,7 +125,7 @@ func toggle_panel() -> void:
 
 
 func _process(_delta: float) -> void:
-	status.text = "ТЕСТ | T - панель | зомби: %d" % alive_count()
+	status.text = "ТЕСТ | зомби: %d" % alive_count()
 	if panel.visible:
 		count_label.text = "Зомби: %d" % alive_count()
 

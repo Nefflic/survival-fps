@@ -28,11 +28,39 @@ func _ready() -> void:
     add_child(label)
     HudUtil.place(label, "top_center", 0.0, 88.0, 12, Color(1.0, 1.0, 1.0, 0.75))
     label.add_theme_constant_override("outline_size", 3)
+    label.anchor_left = 0.0
+    label.anchor_right = 0.0
+    label.anchor_top = 0.0
+    label.anchor_bottom = 0.0
+    label.grow_horizontal = Control.GROW_DIRECTION_END
+    label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    label.size = Vector2.ZERO
+    label.position = Vector2(12.0, 44.0)
+    var box := StyleBoxFlat.new()
+    box.bg_color = Color(0.0, 0.0, 0.0, 0.6)
+    box.set_corner_radius_all(6)
+    box.content_margin_left = 10.0
+    box.content_margin_right = 10.0
+    box.content_margin_top = 6.0
+    box.content_margin_bottom = 6.0
+    label.add_theme_stylebox_override("normal", box)
+    label.visible = false
     last_phys = Engine.get_physics_frames()
     last_drawn = Engine.get_frames_drawn()
 
 
 func _process(delta: float) -> void:
+    if not label.visible:
+        worst_ms = 0.0
+        phys_sum = 0.0
+        script_sum = 0.0
+        samples = 0
+        elapsed = 0.0
+        last_phys = Engine.get_physics_frames()
+        last_drawn = Engine.get_frames_drawn()
+        prof_last_phys = last_phys
+        EnemyScript.prof.clear()
+        return
     worst_ms = maxf(worst_ms, delta * 1000.0)
     phys_sum += float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS))
     script_sum += float(Performance.get_monitor(Performance.TIME_PROCESS))
@@ -57,7 +85,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-    if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F10:
+    if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_K or event.physical_keycode == KEY_F10):
         label.visible = not label.visible
 
 

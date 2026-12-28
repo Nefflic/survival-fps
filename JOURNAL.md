@@ -737,3 +737,20 @@ M	game/debug/finger.gd
 M	world/generator/street_build.gd
 ```
  3 files changed, 793 insertions(+), 28 deletions(-)
+
+## 2026-12-28 15:39 — Сохранение 2026-12-28 15:39
+Изменено:
+```
+M	finger_log.txt
+M	game/debug/test_mode.gd
+M	game/main/main.gd
+M	game/ui/perf_hud.gd
+M	world/generator/facade_decor.gd
+M	world/generator/facade_door.gd
+M	world/generator/facade_trim.gd
+M	world/generator/facade_windows.gd
+M	world/generator/street_build.gd
+A	world/generator/wall_paint.gdshader
+A	world/generator/wall_paint.gdshader.uid
+```
+ 11 files changed, 923 insertions(+), 71 deletions(-)

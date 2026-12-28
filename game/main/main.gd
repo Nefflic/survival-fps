@@ -110,8 +110,9 @@ func _ready() -> void:
 		Engine.set_meta("skip_menu", true)
 	var req_seed: int = int(Engine.get_meta("map_seed", 0))
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--seed="):
+		if a.begins_with("--seed=") and (not Engine.has_meta("cmd_seed_used") or OS.get_cmdline_user_args().has("--keep-seed")):
 			req_seed = a.substr(7).to_int()
+	Engine.set_meta("cmd_seed_used", true)
 	forced_seed = req_seed
 	build_map(req_seed)
 	var minimap := CanvasLayer.new()
@@ -378,6 +379,20 @@ func create_hud() -> void:
 	var hint := Label.new()
 	hint.text = "WASD — движение\nShift — бег\nПробел — прыжок\nQ / E — наклон\nЛКМ — выстрел, ПКМ — прицел\nR — перезарядка\nF — терминал и переход\nEsc — пауза\nF1 — скрыть подсказки"
 	hint.visible = false
+	var hint_box := StyleBoxFlat.new()
+	hint_box.bg_color = Color(0, 0, 0, 0.6)
+	hint_box.set_corner_radius_all(6)
+	hint_box.content_margin_left = 12.0
+	hint_box.content_margin_right = 12.0
+	hint_box.content_margin_top = 8.0
+	hint_box.content_margin_bottom = 8.0
+	hint.add_theme_stylebox_override("normal", hint_box)
+	if not hint.text.contains("K / Л"):
+		hint.text += "\nK / Л — статистика"
+	if not hint.text.contains("F2"):
+		hint.text += "\nF2 — отладка карты"
+	if Engine.has_meta("test_mode"):
+		hint.text += "\nT — панель теста"
 	hint_label = hint
 	hint.position = Vector2(20, 20)
 	hint.add_theme_font_size_override("font_size", 18)

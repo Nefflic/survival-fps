@@ -1,4 +1,5 @@
 extends RefCounted
+const WallPaintDecor = preload("res://world/generator/facade_decor.gd")
 
 const Skeleton = preload("res://world/generator/street_skeleton.gd")
 const Plan = preload("res://world/generator/building_plan.gd")
@@ -733,7 +734,7 @@ static func roof_cluster(vals: Array) -> Array:
     var out: Array = []
     var grp: Array = []
     for x in v:
-        if not grp.is_empty() and float(x) - float(grp[grp.size() - 1]) >= 1.5:
+        if not grp.is_empty() and float(x) - float(grp[grp.size() - 1]) >= ROOF_CLUSTER_GAP:
             out.append(roof_grp(grp))
             grp = []
         grp.append(x)
@@ -819,37 +820,55 @@ static func add_roof_building(g, polys: Array, y0: float) -> Array:
         var ex: float = X1 - X0
         var ez: float = Z1 - Z0
         var half: float = minf(ex, ez) * 0.5
-        var rise: float = minf(ROOF_CAP, ROOF_SLOPE * half)
+        var inset: float = minf(half, ROOF_CAP / maxf(ROOF_SLOPE, 0.001))
+        var rise: float = ROOF_SLOPE * inset
         var A := Vector3(X0, y0, Z0)
         var B := Vector3(X1, y0, Z0)
         var C := Vector3(X1, y0, Z1)
         var D := Vector3(X0, y0, Z1)
-        if absf(ex - ez) < 1.5:
-            var ap := Vector3((X0 + X1) * 0.5, y0 + rise, (Z0 + Z1) * 0.5)
+        var dxs: float = ex * 0.5 - inset
+        var dzs: float = ez * 0.5 - inset
+        var xm: float = (X0 + X1) * 0.5
+        var zm: float = (Z0 + Z1) * 0.5
+        if dxs < 0.05 and dzs < 0.05:
+            var ap := Vector3(xm, y0 + rise, zm)
             tv.append_array(roof_tri(A, B, ap, up))
             tv.append_array(roof_tri(B, C, ap, up))
             tv.append_array(roof_tri(C, D, ap, up))
             tv.append_array(roof_tri(D, A, ap, up))
-        elif ex >= ez:
-            var zm: float = (Z0 + Z1) * 0.5
-            var R0 := Vector3(X0 + half, y0 + rise, zm)
-            var R1 := Vector3(X1 - half, y0 + rise, zm)
+        elif dzs < 0.05:
+            var R0 := Vector3(X0 + inset, y0 + rise, zm)
+            var R1 := Vector3(X1 - inset, y0 + rise, zm)
             tv.append_array(roof_tri(A, B, R1, up))
             tv.append_array(roof_tri(A, R1, R0, up))
             tv.append_array(roof_tri(C, D, R0, up))
             tv.append_array(roof_tri(C, R0, R1, up))
             tv.append_array(roof_tri(B, C, R1, up))
             tv.append_array(roof_tri(D, A, R0, up))
-        else:
-            var xm: float = (X0 + X1) * 0.5
-            var Q0 := Vector3(xm, y0 + rise, Z0 + half)
-            var Q1 := Vector3(xm, y0 + rise, Z1 - half)
+        elif dxs < 0.05:
+            var Q0 := Vector3(xm, y0 + rise, Z0 + inset)
+            var Q1 := Vector3(xm, y0 + rise, Z1 - inset)
             tv.append_array(roof_tri(A, D, Q1, up))
             tv.append_array(roof_tri(A, Q1, Q0, up))
             tv.append_array(roof_tri(B, C, Q1, up))
             tv.append_array(roof_tri(B, Q1, Q0, up))
             tv.append_array(roof_tri(A, B, Q0, up))
             tv.append_array(roof_tri(C, D, Q1, up))
+        else:
+            var ta := Vector3(X0 + inset, y0 + rise, Z0 + inset)
+            var tb := Vector3(X1 - inset, y0 + rise, Z0 + inset)
+            var tc := Vector3(X1 - inset, y0 + rise, Z1 - inset)
+            var td := Vector3(X0 + inset, y0 + rise, Z1 - inset)
+            tv.append_array(roof_tri(A, B, tb, up))
+            tv.append_array(roof_tri(A, tb, ta, up))
+            tv.append_array(roof_tri(B, C, tc, up))
+            tv.append_array(roof_tri(B, tc, tb, up))
+            tv.append_array(roof_tri(C, D, td, up))
+            tv.append_array(roof_tri(C, td, tc, up))
+            tv.append_array(roof_tri(D, A, ta, up))
+            tv.append_array(roof_tri(D, ta, td, up))
+            tv.append_array(roof_tri(ta, tb, tc, up))
+            tv.append_array(roof_tri(ta, tc, td, up))
         fasc.append([Vector2(X0, Z0), Vector2(X1, Z0)])
         fasc.append([Vector2(X1, Z0), Vector2(X1, Z1)])
         fasc.append([Vector2(X1, Z1), Vector2(X0, Z1)])
@@ -875,6 +894,14 @@ static func build_roofs(g) -> void:
     var geo = g.get_meta("passage_geo", null)
     var hh: float = CELL * 0.5
     var polys_by: Dictionary = {}
+    for dyy in range(3, 8):
+        for dxx in range(-1, 2):
+            var dcc := Vector2i(dxx, dyy)
+            var did: int = int(plan.id_of.get(dcc, -1))
+            var dhh: float = -1.0
+            if did >= 0:
+                dhh = float(plan.buildings[did]["height"])
+            print("CELLID ", dcc, " kind=", String(g.skind.get(dcc, "")), " id=", did, " h=", dhh)
     for key in plan.id_of.keys():
         var c: Vector2i = key
         if String(g.skind.get(c, "")) == "T":
@@ -890,12 +917,22 @@ static func build_roofs(g) -> void:
             if not is_narrow(g, c2):
                 continue
             var cols: Array = column_pieces(g, c2)
+            print("PCCOLS ", c2, " cols=", cols.size())
             var base: Vector3 = g.cell_world(c2)
             for piece in geo.facade_pieces(c2):
                 var pc: PackedVector2Array = piece
                 if cols.has(pc):
                     continue
                 var oc: Vector2i = piece_owner(g, c2, pc)
+                if c2 == Vector2i(0, 6) or c2 == Vector2i(0, 5):
+                    var dbgn: Array = []
+                    for sd in ["N", "E", "S", "W"]:
+                        dbgn.append(sd + ":" + str(has_building(g, c2 + g.DIRS[sd])))
+                    var oid: int = int(plan.id_of.get(oc, -1))
+                    var oh: float = -1.0
+                    if oid >= 0:
+                        oh = float(plan.buildings[oid]["height"])
+                    print("PCOWN ", c2, " owner=", oc, " id=", oid, " h=", oh, " nb=", dbgn, " pts=", pc)
                 if not plan.id_of.has(oc):
                     continue
                 var id2: int = int(plan.id_of[oc])
@@ -931,6 +968,13 @@ static func build_roofs(g) -> void:
                 for v in geo.walkable(tcell):
                     tw.append(Vector2(tb.x + v.x, tb.z + v.y))
                 (polys_by[id3] as Array).append(tw)
+    var bro: Dictionary = g.get_meta("border_roof_polys", {})
+    for bid in bro.keys():
+        var bi: int = int(bid)
+        if polys_by.has(bi):
+            (polys_by[bi] as Array).append_array(bro[bid])
+        else:
+            polys_by[bi] = (bro[bid] as Array).duplicate()
     var reg: Dictionary = {}
     for id4 in polys_by.keys():
         var y0: float = float(plan.buildings[int(id4)]["height"])
@@ -945,6 +989,7 @@ const ROOF_THICK: float = 0.14
 const BORDER_RUN: int = 3
 const BORDER_DEEP_CELLS: int = 3
 const ROOF_SMOOTH: float = 0.35
+const ROOF_CLUSTER_GAP: float = 0.5
 
 
 static func add_solid_tri(g, p0: Vector3, p1: Vector3, p2: Vector3, color: Color, want: Vector3) -> void:
@@ -1088,6 +1133,16 @@ static func build_trope_arches(g) -> void:
         for k in range(ARCH_SEGS + 1):
             var th: float = PI - PI * float(k) / float(ARCH_SEGS)
             prof.append(Vector2(hl * cos(th), ys + rise * sin(th)))
+        var ext_lo_side: String = "W" if axis_x else "N"
+        var ext_hi_side: String = "E" if axis_x else "S"
+        var ext_lo_nb: Vector2i = cell + g.DIRS[ext_lo_side]
+        var ext_hi_nb: Vector2i = cell + g.DIRS[ext_hi_side]
+        var ext_lo: bool = g.skind.has(ext_lo_nb) and is_open_street(g, ext_lo_nb) and not border_edge_blocked(g, cell, ext_lo_side)
+        var ext_hi: bool = g.skind.has(ext_hi_nb) and is_open_street(g, ext_hi_nb) and not border_edge_blocked(g, cell, ext_hi_side)
+        if ext_lo:
+            umin -= 0.3
+        if ext_hi:
+            umax += 0.3
         var um: float = (umin + umax) * 0.5
         var ctr: Vector3 = arch_pt(base, axis_x, um, cmid + s_k * um, ys)
         for k in range(ARCH_SEGS):
@@ -1115,6 +1170,54 @@ static func build_trope_arches(g) -> void:
                 var t1: Vector2 = cap[cidx[k + 1]]
                 var t2: Vector2 = cap[cidx[k + 2]]
                 add_solid_tri(g, arch_pt(base, axis_x, ue, cmid + s_k * ue + t0.x, t0.y), arch_pt(base, axis_x, ue, cmid + s_k * ue + t1.x, t1.y), arch_pt(base, axis_x, ue, cmid + s_k * ue + t2.x, t2.y), color, wdir)
+        var top_h: float = float(building_look(g, cell)["height"])
+        for pc_x in geo.facade_pieces(cell):
+            var pc_y: PackedVector2Array = pc_x
+            top_h = minf(top_h, float(building_look(g, piece_owner(g, cell, pc_y))["height"]))
+        var dec_a = g.get_meta("facade_decor", null)
+        if top_h > WALL_H + 0.2 and dec_a != null:
+            var fwin = load("res://world/generator/facade_windows.gd").new(dec_a)
+            var nfl: int = dec_a.floors_of(top_h)
+            var use_h: float = top_h - dec_a.PLINTH_H - dec_a.CORNICE_H
+            var fk_w: float = use_h / (dec_a.GROUND_H + dec_a.UPPER_H * float(nfl - 1))
+            var y_cur: float = dec_a.PLINTH_H
+            var top_y0: float = y_cur
+            var top_hh: float = 2.5
+            var fl_list: Array = []
+            for f_i in range(nfl):
+                var hh_i: float = (dec_a.GROUND_H if f_i == 0 else dec_a.UPPER_H) * fk_w
+                if f_i == nfl - 1:
+                    top_y0 = y_cur
+                    top_hh = hh_i
+                if f_i >= 1:
+                    fl_list.append([y_cur, hh_i, f_i])
+                y_cur += hh_i
+            var win_h: float = minf(1.4, top_hh * 0.62)
+            var win_yc: float = top_y0 + top_hh * 0.5
+            var fw_s: float = hl * 2.0 + 0.02
+            for end_j in range(2):
+                var open_j: bool = ext_lo if end_j == 0 else ext_hi
+                if not open_j:
+                    continue
+                var ue_j: float = umin if end_j == 0 else umax
+                var sg_j: float = -1.0 if end_j == 0 else 1.0
+                var wd_j: Vector3 = Vector3(sg_j, 0.0, 0.0) if axis_x else Vector3(0.0, 0.0, sg_j)
+                var ue_o: float = ue_j - sg_j * 0.3
+                var org: Vector3 = arch_pt(base, axis_x, ue_o, cmid + s_k * ue_o, 0.0)
+                var cuts_a: Array = [[-fw_s * 0.5 - 0.1, fw_s * 0.5 + 0.1, 0.0, WALL_H]]
+                var wins_a: Array = []
+                for fl_w in fl_list:
+                    var fyc_w: float = float(fl_w[0]) + float(fl_w[1]) * 0.5
+                    var fww_w: float = 0.9 if int(fl_w[2]) == 1 else 1.0
+                    var fwh_w: float = minf(1.3 if int(fl_w[2]) == 1 else 1.4, float(fl_w[1]) * 0.62)
+                    if fyc_w - fwh_w * 0.5 > WALL_H + 0.3 and fw_s > 2.0:
+                        cuts_a.append([-fww_w * 0.5, fww_w * 0.5, fyc_w - fwh_w * 0.5, fyc_w + fwh_w * 0.5])
+                        wins_a.append([0.0, fyc_w, fww_w, fwh_w, 0.2, false, 1.0])
+                dec_a.build_slab(org, wd_j, fw_s, top_h - 0.03, cuts_a, color)
+                dec_a.set_tag("trim/cornice")
+                dec_a.add_box(org, wd_j, 0.0, top_h - dec_a.CORNICE_H * 0.5 + 0.05, Vector3(fw_s + 0.02, dec_a.CORNICE_H, dec_a.LAYER + dec_a.CORNICE_OUT), color.lightened(0.18))
+                var top2_a: Vector3 = org + wd_j * (dec_a.LAYER + 0.02)
+                fwin.build(org, wd_j, top2_a, wins_a, color.lightened(0.38), dec_a.SHUTTERS[0])
 
 
 static func add_fascia(g, a: Vector2, b: Vector2, y0: float, y1: float, color: Color) -> void:
@@ -1199,6 +1302,8 @@ static func decorate_building_cell(g, c: Vector2i, height: float, color: Color) 
     for side in ["N", "E", "S", "W"]:
         var nb: Vector2i = c + g.DIRS[side]
         if has_building(g, nb):
+            continue
+        if not g.cells.has(nb):
             continue
         var nb_kind: String = String(g.skind.get(nb, ""))
         if nb_kind == "u" or nb_kind == "t" or nb_kind == "T":
@@ -1378,11 +1483,15 @@ static func flush_prisms(g) -> void:
             arrays[Mesh.ARRAY_TEX_UV] = batch["uv"]
         var mesh := ArrayMesh.new()
         mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-        var mat := StandardMaterial3D.new()
-        mat.albedo_color = batch["color"]
+        var mat: Material
         if batch.get("tex", false):
-            mat.albedo_texture = get_roof_tex()
-        mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+            var rmat := StandardMaterial3D.new()
+            rmat.albedo_color = batch["color"]
+            rmat.albedo_texture = get_roof_tex()
+            rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+            mat = rmat
+        else:
+            mat = WallPaintDecor.make_wall_mat_tinted(batch["color"])
         var inst := MeshInstance3D.new()
         inst.mesh = mesh
         inst.material_override = mat
@@ -1513,11 +1622,13 @@ static func build_u_visuals_geo(g) -> void:
             var face_h: float = support_height(g, geo, c, a2, b2, fn, float(look2["height"]))
             print("FACEU ", snappedf(base.x + mid2.x, 0.01), " ", snappedf(base.z + mid2.y, 0.01), " c=", c, " ", g.skind.get(c, ""), " owner=", owner_cell, " nrm=", nrm, " fn=", fn)
             var fh: float = face_h
+            var nt_face: bool = false
             if trope_axis.has(c):
                 var ax_x: bool = bool(trope_axis[c])
                 if (ax_x and absf(nrm.y) > 0.7) or ((not ax_x) and absf(nrm.x) > 0.7):
                     fh = minf(face_h, WALL_H)
-            decor.add_face(base + Vector3(mid2.x, 0.0, mid2.y), Vector3(fn.x, 0.0, fn.y), a2.distance_to(b2), fh, building_id_of(g, owner_cell), look2["color"])
+                    nt_face = true
+            decor.add_face(base + Vector3(mid2.x, 0.0, mid2.y), Vector3(fn.x, 0.0, fn.y), a2.distance_to(b2), fh, building_id_of(g, owner_cell), look2["color"], nt_face)
     for tr in g.skeleton.tropes:
         if not bool(tr["closed"]):
             continue
@@ -1647,7 +1758,7 @@ static func column_pieces(g, c: Vector2i) -> Array:
             open_sides += 1
         if hix > h - 0.1 and is_open_street(g, c + g.DIRS["E"]):
             open_sides += 1
-        if open_sides >= 2:
+        if open_sides >= 2 and corner_diag_owner(g, c, pc).x < -100:
             out.append(pc)
     return out
 
@@ -1758,9 +1869,7 @@ static func add_solid_prism(g, base: Vector3, poly: PackedVector2Array, y0: floa
     arrays[Mesh.ARRAY_INDEX] = idx
     var mesh := ArrayMesh.new()
     mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = color
-    mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+    var mat: Material = WallPaintDecor.make_wall_mat_tinted(color)
     var inst := MeshInstance3D.new()
     inst.mesh = mesh
     inst.material_override = mat
@@ -2087,6 +2196,43 @@ static func border_pick(plan, side: String, run: int, memo: Dictionary) -> int:
     return idx
 
 
+static func border_owner_idx(g, c: Vector2i, side: String) -> int:
+    var geo = g.get_meta("passage_geo", null)
+    if geo == null or not is_narrow(g, c):
+        return -1
+    var cols: Array = column_pieces(g, c)
+    var best_len: float = 0.03
+    var best_oc := Vector2i(-1000, -1000)
+    for piece in geo.facade_pieces(c):
+        var pc: PackedVector2Array = piece
+        if cols.has(pc):
+            continue
+        var sum: float = 0.0
+        var cnt: int = pc.size()
+        for i in range(cnt):
+            var a: Vector2 = pc[i]
+            var b: Vector2 = pc[(i + 1) % cnt]
+            var on: bool = false
+            if side == "N":
+                on = absf(a.y + 6.0) < 0.03 and absf(b.y + 6.0) < 0.03
+            elif side == "S":
+                on = absf(a.y - 6.0) < 0.03 and absf(b.y - 6.0) < 0.03
+            elif side == "E":
+                on = absf(a.x - 6.0) < 0.03 and absf(b.x - 6.0) < 0.03
+            elif side == "W":
+                on = absf(a.x + 6.0) < 0.03 and absf(b.x + 6.0) < 0.03
+            if on:
+                sum += a.distance_to(b)
+        if sum > best_len:
+            var oc: Vector2i = piece_owner(g, c, pc)
+            if has_building(g, oc):
+                best_len = sum
+                best_oc = oc
+    if best_oc.x < -100:
+        return -1
+    return building_id_of(g, best_oc)
+
+
 static func build_border_facades(g) -> void:
     var decor = g.get_meta("facade_decor", null)
     var plan = g.get_meta("building_plan", null)
@@ -2105,6 +2251,9 @@ static func build_border_facades(g) -> void:
             var lat: int = c.x if (side == "N" or side == "S") else c.y
             var run: int = floori(float(lat) / float(BORDER_RUN))
             var idx: int = border_pick(plan, side, run, pick_memo)
+            var own_idx: int = border_owner_idx(g, c, side)
+            if own_idx >= 0:
+                idx = own_idx
             var look: Dictionary = plan.buildings[idx]
             var height: float = float(look["height"])
             var color: Color = look["color"]
@@ -2136,8 +2285,7 @@ static func build_border_facades(g) -> void:
             if not roofs.has(idx):
                 roofs[idx] = []
             (roofs[idx] as Array).append(rp)
-    for rid in roofs.keys():
-        add_roof_building(g, roofs[rid], float(plan.buildings[int(rid)]["height"]))
+    g.set_meta("border_roof_polys", roofs)
 
 
 static func dbg_who() -> String:

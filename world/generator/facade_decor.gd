@@ -38,7 +38,13 @@ const SRC_BY_NAME := {
     "Facade_wall_slab": "facade_decor.gd:build_slab",
     "Facade_trim_plinth": "facade_trim.gd:face_trim",
     "Facade_trim_cornice": "facade_trim.gd:face_trim",
+    "Facade_trim_belt": "facade_trim.gd:face_trim",
     "Facade_trim_corner": "facade_trim.gd:add_corner_posts",
+    "Facade_trim_corner_cornice": "facade_trim.gd:add_corner_posts",
+    "Facade_trim_corner_plinth": "facade_trim.gd:add_corner_posts",
+    "Facade_trim_quoin": "facade_trim.gd:add_quoins",
+    "Facade_trim_quoin_flat": "facade_trim.gd:add_quoins",
+    "Facade_door_leaf": "facade_door.gd:build",
     "Facade_trim_bridge_wall": "facade_trim.gd:add_joint_bridges",
     "Facade_trim_bridge_cornice": "facade_trim.gd:add_joint_bridges",
     "Facade_trim_bridge_plinth": "facade_trim.gd:add_joint_bridges",
@@ -55,6 +61,14 @@ const SRC_BY_NAME := {
 var box_xf: Array[Transform3D] = []
 var box_col: Array[Color] = []
 var tag_marks: Array = []
+var quoin_chunks: Dictionary = {}
+var quoin_done: Dictionary = {}
+var door_xf: Array[Transform3D] = []
+var door_col: Array[Color] = []
+var arch_wedge_xf: Array[Transform3D] = []
+var arch_wedge_col: Array[Color] = []
+const QUOIN_NEAR: float = 40.0
+const QUOIN_CHUNK: float = 12.0
 
 
 func set_tag(tag: String) -> void:
@@ -65,6 +79,8 @@ func set_tag(tag: String) -> void:
 var quad_xf: Array[Transform3D] = []
 var quad_col: Array[Color] = []
 var quad_root: Array[String] = []
+var blind_xf: Array[Transform3D] = []
+var blind_col: Array[Color] = []
 var glass_xf: Array[Transform3D] = []
 var glass_col: Array[Color] = []
 var curtain_xf: Array = [[], [], []]
@@ -246,15 +262,19 @@ func build_slab(origin: Vector3, n: Vector3, width: float, height: float, cuts: 
             add_box(origin, n, (gxa + gxb) * 0.5, (y0 + y1) * 0.5, Vector3(gxb - gxa, y1 - y0, LAYER + 0.02), color)
 
 
-func add_face(origin: Vector3, n: Vector3, width: float, height: float, building_id: int, base: Color) -> void:
-    pending_faces.append({"o": origin, "n": n, "w": width, "h": height, "id": building_id, "c": base})
+const FACE_MARGIN: float = 0.8
+const SMALL_MARGIN: float = 0.5
+const BLIND_CHANCE: float = 0.05
+
+func add_face(origin: Vector3, n: Vector3, width: float, height: float, building_id: int, base: Color, notrim: bool = false) -> void:
+    pending_faces.append({"o": origin, "n": n, "w": width, "h": height, "id": building_id, "c": base, "nt": notrim})
 
 
-func build_face(origin: Vector3, n: Vector3, width: float, height: float, building_id: int, base: Color) -> void:
+func build_face(origin: Vector3, n: Vector3, width: float, height: float, building_id: int, base: Color, notrim: bool = false) -> void:
     dbg_check(origin, n, width, height)
     if width < MIN_FACE or height < PLINTH_H + CORNICE_H + 1.5:
         return
-    face_rec.append({"o": origin, "n": n, "w": width, "h": height, "c": base})
+    face_rec.append({"o": origin, "n": n, "w": width, "h": height, "c": base, "id": building_id})
     var rng := RandomNumberGenerator.new()
     rng.seed = hash([roundi(origin.x * 4.0), roundi(origin.z * 4.0), roundi(n.x), roundi(n.z)])
     var trim: Color = base.lightened(0.18)
@@ -269,6 +289,7 @@ func build_face(origin: Vector3, n: Vector3, width: float, height: float, buildi
     col_size.append(Vector3(width, height, LAYER + 0.2))
     var cuts: Array = []
     var wins: Array = []
+    var blinds: Array = []
     var has_door: bool = false
     var door_arch: bool = false
     var door_a: float = 0.0
@@ -279,25 +300,31 @@ func build_face(origin: Vector3, n: Vector3, width: float, height: float, buildi
     if width >= 2.2:
         var floors: int = floors_of(height)
         var usable: float = height - PLINTH_H - CORNICE_H
-        var fk: float = usable / (GROUND_H + UPPER_H * float(floors - 1))
+        var fk: float = 1.0
         var ys: Array = []
         var hs: Array = []
         var y0: float = PLINTH_H
         for f in range(floors):
             var hh: float = (GROUND_H if f == 0 else UPPER_H) * fk
+            if f == floors - 1:
+                hh = maxf(height - CORNICE_H - y0, 1.4)
             ys.append(y0)
             hs.append(hh)
             y0 += hh
         var cols: int = clampi(roundi(width / COL_STEP), 1, 2)
         var cw: float = width / float(cols)
         var door_col: int = -1
-        if building_id >= 0 and cw >= ARCH_W + 0.8:
+        if building_id >= 0 and cw >= ARCH_W + 0.8 and width * 0.5 - FACE_MARGIN >= ARCH_W * 0.5 + RING:
             if not door_of.has(building_id) or rng.randf() < EXTRA_DOOR_CHANCE:
                 door_col = rng.randi_range(0, cols - 1)
                 door_of[building_id] = true
         for i in range(cols):
             var jit: float = rng.randf_range(-0.3, 0.3)
             var a: float = -width * 0.5 + cw * (float(i) + 0.5) + jit
+            var lim: float = width * 0.5 - FACE_MARGIN
+            if i == door_col:
+                var dhw: float = ARCH_W * 0.5 + RING
+                a = clampf(a, -lim + dhw, lim - dhw)
             if i == door_col:
                 has_door = true
                 door_a = a
@@ -319,8 +346,7 @@ func build_face(origin: Vector3, n: Vector3, width: float, height: float, buildi
             for f in range(floors):
                 if f == 0 and i == door_col:
                     continue
-                if rng.randf() < MISS_CHANCE:
-                    continue
+                var blind: bool = rng.randf() < BLIND_CHANCE
                 var fy: float = ys[f]
                 var fh: float = hs[f]
                 var ww: float = 1.0
@@ -342,14 +368,37 @@ func build_face(origin: Vector3, n: Vector3, width: float, height: float, buildi
                 var has_sh: bool = rng.randf() < sh_p
                 var tone: float = rng.randf_range(0.85, 1.25)
                 var wd: float = rng.randf_range(RECESS_MIN, RECESS_MAX)
-                cuts.append([a - ww * 0.5, a + ww * 0.5, yc - wh * 0.5, yc + wh * 0.5])
-                wins.append([a, yc, ww, wh, wd, has_sh, tone])
+                if blind:
+                    has_sh = false
+                var ext_sh: float = ww * 0.5 + 0.6
+                var ext_pl: float = ww * 0.5 + 0.175
+                if has_sh and ext_sh > lim:
+                    has_sh = false
+                var ext: float = ext_sh if has_sh else ext_pl
+                var amax: float = lim - ext
+                if amax < 0.0:
+                    ww = 0.6
+                    wh = minf(0.7, fh * 0.62)
+                    yc = fy + fh * 0.62
+                    has_sh = false
+                    amax = width * 0.5 - SMALL_MARGIN - (ww * 0.5 + 0.175)
+                    if amax < 0.0:
+                        continue
+                var aw: float = clampf(a, -amax, amax)
+                if cols == 1 and width < 3.5:
+                    aw = 0.0
+                if blind:
+                    blinds.append([aw, yc, ww, wh, wd])
+                    continue
+                cuts.append([aw - ww * 0.5, aw + ww * 0.5, yc - wh * 0.5, yc + wh * 0.5])
+                wins.append([aw, yc, ww, wh, wd, has_sh, tone, f > 0 and ww >= 0.85])
 
-    build_slab(origin, n, width + 0.04, height - 0.03, cuts, base)
+    build_slab(origin + n * slab_eps(building_id), n, width + 0.04, height - 0.03, cuts, base)
 
-    FacadeTrim.new(self).face_trim(origin, n, top, t, width, height, building_id, has_door, dx0, dx1, dark, trim)
+    FacadeTrim.new(self).face_trim(origin, n, top, t, width, height, building_id, has_door, dx0, dx1, dark, trim, notrim)
 
     FacadeWindows.new(self).build(origin, n, top2, wins, frame, shutter)
+    FacadeWindows.new(self).build_blind(origin, n, top2, blinds, base, frame)
 
     if has_door:
         FacadeDoor.new(self).build(origin, n, t, top2, base, wood, trim, dark, door_a, door_d, door_arch, rng)
@@ -502,7 +551,7 @@ func snap_pending() -> void:
         var dbg_sh: float = (mid - org).dot(f["n"] as Vector3)
         if absf(dbg_sh) > 0.05:
             print("TDBG-SHIFT o=(%.2f,%.2f) n=(%d,%d) shift=%.2f" % [org.x, org.z, roundi((f["n"] as Vector3).x), roundi((f["n"] as Vector3).z), dbg_sh])
-        build_face(Vector3(mid.x, org.y, mid.z), f["n"], wnew, f["h"], f["id"], f["c"])
+        build_face(Vector3(mid.x, org.y, mid.z), f["n"], wnew, f["h"], f["id"], f["c"], bool(f.get("nt", false)))
     pending_faces.clear()
     print("DECOR snap=", snaps, " граней=", total)
 
@@ -570,6 +619,45 @@ func flush(parent: Node) -> void:
             for rk2 in qx.keys():
                 print("DECOR quads корень=%s шт=%d" % [rk2, qx[rk2].size()])
                 make_instance(roots.get(rk2, parent), qm, qx[rk2], qc[rk2], "Facade_Quad")
+    for qk in quoin_chunks.keys():
+        var qd: Dictionary = quoin_chunks[qk]
+        var near_x: Array[Transform3D] = qd["bx"]
+        var near_c: Array[Color] = qd["bc"]
+        var far_x: Array[Transform3D] = qd["qx"]
+        var far_c: Array[Color] = qd["qc"]
+        var tr_root: Node = roots["trim"]
+        if not near_x.is_empty():
+            var bm := BoxMesh.new()
+            bm.size = Vector3.ONE
+            make_instance(tr_root, bm, near_x, near_c, "Facade_trim_quoin")
+            var ni := tr_root.get_child(tr_root.get_child_count() - 1) as GeometryInstance3D
+            ni.visibility_range_end = QUOIN_NEAR
+            ni.visibility_range_end_margin = 4.0
+        if not far_x.is_empty():
+            var fm := QuadMesh.new()
+            fm.size = Vector2.ONE
+            make_instance(tr_root, fm, far_x, far_c, "Facade_trim_quoin_flat")
+            var fi := tr_root.get_child(tr_root.get_child_count() - 1) as GeometryInstance3D
+            fi.visibility_range_begin = QUOIN_NEAR
+            fi.visibility_range_begin_margin = 4.0
+        var belt_x: Array[Transform3D] = qd["tx"]
+        var belt_c: Array[Color] = qd["tc"]
+        if not belt_x.is_empty():
+            var tm := BoxMesh.new()
+            tm.size = Vector3.ONE
+            make_instance(tr_root, tm, belt_x, belt_c, "Facade_trim_belt")
+    if not arch_wedge_xf.is_empty():
+        var wr: Node = roots["door"] if roots.has("door") else roots["trim"]
+        make_instance(wr, build_wedge_mesh(), arch_wedge_xf, arch_wedge_col, "Facade_door_arch_bricks")
+    if not door_xf.is_empty():
+        var dr: Node = roots["door"] if roots.has("door") else roots["trim"]
+        var dq := QuadMesh.new()
+        dq.size = Vector2.ONE
+        make_instance(dr, dq, door_xf, door_col, "Facade_door_leaf")
+    if not blind_xf.is_empty():
+        var bq := QuadMesh.new()
+        bq.size = Vector2.ONE
+        make_textured_instance(win_root, bq, blind_xf, blind_col, get_brick_tex(), "Facade_window_blind")
     for cvi in range(3):
         if not curtain_xf[cvi].is_empty():
             var cq := QuadMesh.new()
@@ -618,11 +706,301 @@ func make_instance(parent: Node, mesh: Mesh, xforms: Array[Transform3D], cols: A
     var mat := StandardMaterial3D.new()
     mat.vertex_color_use_as_albedo = true
     inst.material_override = mat
+    if node_name == "Facade_wall_slab" or node_name == "Facade_trim_bridge_wall" or node_name == "Facade_trim_corner":
+        inst.material_override = get_wall_mat()
+    elif node_name == "Facade_trim_plinth" or node_name == "Facade_trim_bridge_plinth" or node_name == "Facade_trim_corner_plinth":
+        inst.material_override = get_plinth_mat()
+    elif node_name == "Facade_trim_quoin":
+        inst.material_override = get_quoin_mat()
+    elif node_name == "Facade_Arch":
+        inst.material_override = get_wood_mat(true)
+    elif node_name == "Facade_door_leaf":
+        inst.material_override = get_wood_mat(false)
+    elif node_name == "Facade_door_jamb":
+        inst.material_override = get_quoin_mat()
+    elif node_name == "Facade_door_ring" or node_name == "Facade_door_arch_bricks":
+        inst.material_override = get_rough_mat()
     inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    if node_name == "Facade_trim_belt":
+        inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     if node_name != "":
         inst.name = node_name
         if SRC_BY_NAME.has(node_name):
             inst.set_meta("src", SRC_BY_NAME[node_name])
+    parent.add_child(inst)
+
+
+static var wall_mat: ShaderMaterial = null
+static var plinth_mat: ShaderMaterial = null
+static var noise_tex: ImageTexture = null
+static var cobble_tex: ImageTexture = null
+
+
+static func get_noise_tex() -> ImageTexture:
+    if noise_tex != null:
+        return noise_tex
+    var nz := FastNoiseLite.new()
+    nz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+    nz.frequency = 0.02
+    nz.fractal_octaves = 3
+    var img: Image = nz.get_seamless_image(256, 256)
+    img.generate_mipmaps()
+    noise_tex = ImageTexture.create_from_image(img)
+    return noise_tex
+
+
+static func get_cobble_tex() -> ImageTexture:
+    if cobble_tex != null:
+        return cobble_tex
+    var sz: int = 96
+    var cells: int = 5
+    var cs: float = float(sz) / float(cells)
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 424242
+    var pts: Array = []
+    for cy in range(cells):
+        for cx in range(cells):
+            pts.append(Vector2((float(cx) + rng.randf_range(0.15, 0.85)) * cs, (float(cy) + rng.randf_range(0.15, 0.85)) * cs))
+    var tones: Array = []
+    for i in range(cells * cells):
+        tones.append(rng.randf_range(0.72, 1.0))
+    var img := Image.create(sz, sz, false, Image.FORMAT_RGB8)
+    for y in range(sz):
+        for x in range(sz):
+            var cxp: int = int(float(x) / cs)
+            var cyp: int = int(float(y) / cs)
+            var d1: float = 1e9
+            var d2: float = 1e9
+            var best: int = 0
+            for oy in range(-1, 2):
+                for ox in range(-1, 2):
+                    var gx: int = posmod(cxp + ox, cells)
+                    var gy: int = posmod(cyp + oy, cells)
+                    var p: Vector2 = pts[gy * cells + gx]
+                    p += Vector2(float(cxp + ox - gx), float(cyp + oy - gy)) * cs
+                    var dd: float = Vector2(float(x) + 0.5, float(y) + 0.5).distance_to(p)
+                    if dd < d1:
+                        d2 = d1
+                        d1 = dd
+                        best = gy * cells + gx
+                    elif dd < d2:
+                        d2 = dd
+            var v: float = float(tones[best])
+            if d2 - d1 < 2.5:
+                v = 0.5
+            img.set_pixel(x, y, Color(v, v, v))
+    img.generate_mipmaps()
+    cobble_tex = ImageTexture.create_from_image(img)
+    return cobble_tex
+
+
+static func make_paint_mat(tex: Texture2D, tscale: float, tstrength: float, nstrength: float) -> ShaderMaterial:
+    var m := ShaderMaterial.new()
+    m.shader = load("res://world/generator/wall_paint.gdshader")
+    m.set_shader_parameter("pattern_tex", tex)
+    m.set_shader_parameter("noise_tex", get_noise_tex())
+    m.set_shader_parameter("pattern_scale", tscale)
+    m.set_shader_parameter("pattern_strength", tstrength)
+    m.set_shader_parameter("noise_strength", nstrength)
+    return m
+
+
+static func get_wall_mat() -> ShaderMaterial:
+    if wall_mat == null:
+        wall_mat = make_paint_mat(get_brick_tex(), 0.8, 0.6, 0.16)
+    return wall_mat
+
+
+static func get_plinth_mat() -> ShaderMaterial:
+    if plinth_mat == null:
+        plinth_mat = make_paint_mat(get_cobble_tex(), 0.6, 0.9, 0.14)
+    return plinth_mat
+
+
+static func make_wall_mat_tinted(c: Color) -> ShaderMaterial:
+    var m: ShaderMaterial = get_wall_mat().duplicate() as ShaderMaterial
+    m.set_shader_parameter("tint", c)
+    return m
+
+
+static func slab_eps(bid: int) -> float:
+    return 0.003 * float(maxi(bid, 0) % 6)
+
+
+const WOOD_SHADER: String = """
+shader_type spatial;
+render_mode cull_disabled;
+uniform bool arch = false;
+uniform float board_w = 0.18;
+uniform float gap_w = 0.011;
+varying float lx;
+varying float wd;
+varying float wy;
+varying vec4 vc;
+float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() {
+    float sx = length(MODEL_MATRIX[0].xyz);
+    if (arch) {
+        lx = VERTEX.x;
+        wd = 1.4;
+    } else {
+        lx = VERTEX.x * sx;
+        wd = sx;
+    }
+    wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+    vc = COLOR;
+}
+void fragment() {
+    float n = max(2.0, round(wd / board_w));
+    float bw = wd / n;
+    float pos = (lx + wd * 0.5) / bw;
+    float bi = floor(pos);
+    float bf = fract(pos);
+    float bh = hash(vec2(bi, 3.7));
+    float off = hash(vec2(bi, 9.1)) * 11.0;
+    float grain = vnoise(vec2(lx * 45.0 + off, wy * 1.8)) * 0.6 + vnoise(vec2(lx * 140.0 + off, wy * 5.0)) * 0.4;
+    float g = gap_w / bw;
+    float edge = 1.0 - min(smoothstep(0.0, g, bf), smoothstep(0.0, g, 1.0 - bf));
+    vec3 col = vc.rgb * (0.88 + 0.24 * bh) * (0.85 + 0.30 * grain);
+    col = mix(col, col * 0.35, edge);
+    ALBEDO = col;
+    ROUGHNESS = 0.85;
+}
+"""
+static var wood_mats: Dictionary = {}
+
+
+static func get_wood_mat(is_arch: bool) -> ShaderMaterial:
+    if not wood_mats.has(is_arch):
+        var sh := Shader.new()
+        sh.code = WOOD_SHADER
+        var m := ShaderMaterial.new()
+        m.shader = sh
+        m.set_shader_parameter("arch", is_arch)
+        wood_mats[is_arch] = m
+    return wood_mats[is_arch]
+
+
+static var rough_mat: ShaderMaterial = null
+
+
+static func get_rough_mat() -> ShaderMaterial:
+    if rough_mat == null:
+        rough_mat = make_paint_mat(get_brick_tex(), 0.8, 0.0, 0.20)
+        rough_mat.set_shader_parameter("noise_scale_a", 3.2)
+        rough_mat.set_shader_parameter("noise_scale_b", 11.0)
+    return rough_mat
+
+
+static var quoin_mat: ShaderMaterial = null
+
+
+static func get_quoin_mat() -> ShaderMaterial:
+    if quoin_mat == null:
+        quoin_mat = make_paint_mat(get_brick_tex(), 0.8, 0.0, 0.22)
+        quoin_mat.set_shader_parameter("noise_scale_a", 2.2)
+        quoin_mat.set_shader_parameter("noise_scale_b", 7.5)
+    return quoin_mat
+
+
+func build_wedge_mesh() -> ArrayMesh:
+    var rr: float = ARCH_W * 0.5
+    var rm: float = rr + RING * 0.5
+    var f0: float = rr / rm
+    var f1: float = (rr + RING) / rm
+    var p: Array[Vector3] = [
+        Vector3(-0.5, -0.5 * f0, -0.5), Vector3(-0.5, 0.5 * f0, -0.5),
+        Vector3(0.5, 0.5 * f1, -0.5), Vector3(0.5, -0.5 * f1, -0.5),
+        Vector3(-0.5, -0.5 * f0, 0.5), Vector3(-0.5, 0.5 * f0, 0.5),
+        Vector3(0.5, 0.5 * f1, 0.5), Vector3(0.5, -0.5 * f1, 0.5),
+    ]
+    var faces: Array = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]]
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for fc in faces:
+        var q: Array = [fc[0], fc[1], fc[2], fc[0], fc[2], fc[3]]
+        for ti in range(2):
+            var a: Vector3 = p[q[ti * 3]]
+            var b: Vector3 = p[q[ti * 3 + 1]]
+            var c: Vector3 = p[q[ti * 3 + 2]]
+            var nn: Vector3 = (b - a).cross(c - a)
+            if nn.dot((a + b + c) / 3.0) > 0.0:
+                var tmp: Vector3 = b
+                b = c
+                c = tmp
+                nn = -nn
+            var outn: Vector3 = -nn.normalized()
+            st.set_normal(outn)
+            st.add_vertex(a)
+            st.set_normal(outn)
+            st.add_vertex(b)
+            st.set_normal(outn)
+            st.add_vertex(c)
+    return st.commit()
+
+
+func quoin_chunk(p: Vector3) -> Dictionary:
+    var key := Vector2i(floori(p.x / QUOIN_CHUNK), floori(p.z / QUOIN_CHUNK))
+    if not quoin_chunks.has(key):
+        var bx: Array[Transform3D] = []
+        var bc: Array[Color] = []
+        var qx: Array[Transform3D] = []
+        var qc: Array[Color] = []
+        var tx: Array[Transform3D] = []
+        var tc: Array[Color] = []
+        quoin_chunks[key] = {"bx": bx, "bc": bc, "qx": qx, "qc": qc, "tx": tx, "tc": tc}
+    return quoin_chunks[key]
+
+
+static var brick_tex: ImageTexture = null
+
+
+static func get_brick_tex() -> ImageTexture:
+    if brick_tex != null:
+        return brick_tex
+    var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
+    for y in range(64):
+        var row: int = y >> 3
+        var off: int = 8 if (row % 2) == 1 else 0
+        for x in range(64):
+            var v: float = 0.96
+            if (y % 8) == 0 or ((x + off) % 16) == 0:
+                v = 0.84
+            else:
+                v = 0.94 + 0.01 * float((((x + off) >> 4) + row * 5) % 7)
+            img.set_pixel(x, y, Color(v, v, v))
+    img.generate_mipmaps()
+    brick_tex = ImageTexture.create_from_image(img)
+    return brick_tex
+
+
+func make_textured_instance(parent: Node, mesh: Mesh, xforms: Array[Transform3D], cols: Array[Color], tex: Texture2D, node_name: String) -> void:
+    var mm := MultiMesh.new()
+    mm.transform_format = MultiMesh.TRANSFORM_3D
+    mm.use_colors = true
+    mm.mesh = mesh
+    mm.instance_count = xforms.size()
+    for i in range(xforms.size()):
+        mm.set_instance_transform(i, xforms[i])
+        mm.set_instance_color(i, cols[i])
+    var inst := MultiMeshInstance3D.new()
+    inst.multimesh = mm
+    var mat := StandardMaterial3D.new()
+    mat.vertex_color_use_as_albedo = true
+    mat.albedo_texture = tex
+    mat.roughness = 1.0
+    inst.material_override = mat
+    inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    inst.name = node_name
+    inst.set_meta("src", "facade_decor.gd:add_blind (замурованные окна)")
     parent.add_child(inst)
 
 
@@ -631,6 +1009,19 @@ func add_curtain(v: int, origin: Vector3, n: Vector3, along: float, yc: float, w
     var basis := Basis(t * w, Vector3.UP * h, n)
     curtain_xf[v].append(Transform3D(basis, origin + t * along + Vector3.UP * yc + n * out))
     curtain_col[v].append(color)
+
+
+func add_blind(origin: Vector3, n: Vector3, along: float, yc: float, w: float, h: float, out: float, color: Color) -> void:
+    var t := Vector3(n.z, 0.0, -n.x)
+    var basis := Basis(t * w, Vector3.UP * h, n)
+    blind_xf.append(Transform3D(basis, origin + t * along + Vector3.UP * yc + n * out))
+    blind_col.append(color)
+
+
+func add_flat(pos: Vector3, basis: Basis, color: Color) -> void:
+    quad_xf.append(Transform3D(basis, pos))
+    quad_col.append(color)
+    quad_root.append(String(tag_marks[tag_marks.size() - 1][1]).get_slice("/", 0) if not tag_marks.is_empty() else "")
 
 
 func add_glass(origin: Vector3, n: Vector3, along: float, yc: float, w: float, h: float, out: float) -> void:
