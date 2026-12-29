@@ -86,6 +86,8 @@ func _ready() -> void:
 	apply_weapon_stats()
 	init_wear_state()
 	add_to_group("weapons")
+	if bool(Engine.get_meta("test_mode", false)):
+		unlocked_weapons = Weapons.DATA.keys()
 
 	weapon_mesh = MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -99,6 +101,7 @@ func _ready() -> void:
 	build_pistol_model()
 	setup_muzzle_effects()
 	build_shotgun_model()
+	build_blank_models()
 	setup_aim_dot()
 	setup_focus_blur()
 	setup_impacts()
@@ -132,10 +135,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			shot_requested = true
 
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_1:
-			select_weapon("pistol")
-		elif event.physical_keycode == KEY_2:
-			select_weapon("shotgun")
+		var slot: int = int(event.physical_keycode) - int(KEY_1)
+		if slot >= 0 and slot < Weapons.CATEGORIES.size():
+			select_category(slot)
 		if event.physical_keycode == KEY_R:
 			if (ammo < magazine or is_jammed()) and reload_remaining <= 0.0 and not bool(player.get("sprinting")):
 				begin_reload()
@@ -183,6 +185,8 @@ func _physics_process(delta: float) -> void:
 	update_aim_dot()
 	update_focus_blur()
 
+	if String(weapon_stats.get("fire_mode", "semi")) == "auto" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and ammo > 0 and reload_remaining <= 0.0 and not is_jammed():
+		shot_requested = true
 	if shot_requested and weapon_unsteady() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		feedback_label.text = "Оружие болтается — стрелять нельзя"
 		feedback_remaining = 0.6
@@ -257,6 +261,7 @@ func fire() -> void:
 	)
 	query.exclude = [player.get_rid()]
 	query.collide_with_areas = true
+	query.collision_mask = query.collision_mask & ~2
 	var hit := cast_hit_ray(query)
 
 	if not hit.is_empty():
@@ -551,7 +556,7 @@ func update_reload_pose(delta: float) -> void:
 		elif p >= 0.55 and p < 0.80:
 			distance = 0.30 * (1.0 - smoothstep(0.55, 0.80, p))
 
-	if not reloading and bool(unloaded_store.get("pistol", false)):
+	if not reloading and model_kind() == "pistol" and bool(unloaded_store.get(weapon_id, false)):
 		shown = false
 	mag_node.visible = shown
 	mag_node.transform = Transform3D(
@@ -805,6 +810,7 @@ func update_aim_dot() -> void:
 	var query := PhysicsRayQueryParameters3D.create(origin, target)
 	query.exclude = [player.get_rid()]
 	query.collide_with_areas = true
+	query.collision_mask = query.collision_mask & ~2
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		target = hit["position"]
@@ -977,6 +983,7 @@ func cast_hit_ray(query: PhysicsRayQueryParameters3D) -> Dictionary:
 			var limb_pos: Vector3 = refined["position"]
 			var check := PhysicsRayQueryParameters3D.create(from, limb_pos - shot_dir * 0.03)
 			check.exclude = excluded
+			check.collision_mask = query.collision_mask
 			var blocker := space.intersect_ray(check)
 			if not blocker.is_empty():
 				return blocker
@@ -1189,9 +1196,9 @@ func shot_stopping_power(distance: float) -> float:
 
 func apply_weapon_stats() -> void:
 	weapon_stats = Weapons.DATA[weapon_id]
-	damage = float(weapon_stats["damage"])
+	damage = float(weapon_stats["damage"]) * damage_mult
 	shot_interval = float(weapon_stats["interval"])
-	reload_duration = float(weapon_stats["reload"])
+	reload_duration = float(weapon_stats["reload"]) * reload_mult
 	magazine = int(weapon_stats["magazine"])
 	if weapon_mesh != null:
 		weapon_mesh.scale = Vector3(1.0, 1.0, float(weapon_stats["model_length"]))
@@ -1246,6 +1253,7 @@ func fire_spread() -> void:
 		var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 100.0)
 		query.exclude = [player.get_rid()]
 		query.collide_with_areas = true
+		query.collision_mask = query.collision_mask & ~2
 		var hit := cast_hit_ray(query)
 		if hit.is_empty():
 			continue
@@ -1578,7 +1586,7 @@ func update_shotgun_pose(_delta: float) -> void:
 			fresh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	if not reloading:
 		shell_clicked = [false, false]
-		if not bool(unloaded_store.get("shotgun", false)):
+		if not bool(unloaded_store.get(weapon_id, false)):
 			spent_ejected = [false, false]
 
 
@@ -1802,7 +1810,7 @@ func begin_reload() -> void:
 	if bool(unloaded_store.get(weapon_id, false)):
 		reload_start_p = float(weapon_stats.get("resume_point", 0.4))
 		scale_factor *= 1.0 - reload_start_p
-		if weapon_id == "shotgun":
+		if model_kind() == "shotgun":
 			spent_ejected = [true, true]
 	reload_total = reload_duration * scale_factor
 	reload_remaining = reload_total
@@ -1814,15 +1822,15 @@ func update_reload_flags() -> void:
 	var point: float = float(weapon_stats.get("unload_point", -1.0))
 	if point < 0.0 or reload_progress() < point:
 		return
-	if weapon_id == "shotgun" and session_fired <= 0:
+	if model_kind() == "shotgun" and session_fired <= 0:
 		return
 	unloaded_store[weapon_id] = true
-	if weapon_id == "pistol":
+	if model_kind() != "shotgun":
 		ammo = 0
 
 
 func reload_time_scale() -> float:
-	if weapon_id == "shotgun" and magazine - ammo == 1:
+	if model_kind() == "shotgun" and magazine - ammo == 1:
 		return 0.7
 	return 1.0
 
@@ -1960,14 +1968,23 @@ func attach_muzzle_effects(target: Node3D) -> void:
 func update_weapon_model() -> void:
 	if shotgun_node == null:
 		return
-	var use_shotgun: bool = weapon_id == "shotgun"
+	var kind: String = model_kind()
+	var use_shotgun: bool = kind == "shotgun"
+	var active_blank: Node3D = blank_nodes.get(weapon_id) as Node3D
 	shotgun_node.position = Vector3.ZERO
 	shotgun_node.scale = Vector3.ONE * float(Weapons.DATA["shotgun"].get("model_scale", 1.0))
 	for child in weapon_mesh.get_children():
 		if child is Node3D and child != shotgun_node:
-			(child as Node3D).visible = not use_shotgun
+			var node := child as Node3D
+			if blank_nodes.values().has(node):
+				node.visible = node == active_blank
+			else:
+				node.visible = kind == "pistol"
 	shotgun_node.visible = use_shotgun
-	attach_muzzle_effects(shotgun_muzzle if use_shotgun else pistol_muzzle)
+	if active_blank != null:
+		attach_muzzle_effects(blank_muzzles[weapon_id])
+	else:
+		attach_muzzle_effects(shotgun_muzzle if use_shotgun else pistol_muzzle)
 
 
 func load_shotgun_scene() -> bool:
@@ -2139,3 +2156,54 @@ func update_wear_label() -> void:
 		wear_label.text = "ЗАКЛИНИЛО"
 	else:
 		wear_label.text = "Износ %d | клин %d%%" % [int(wear), int(round(chance * 100.0))]
+
+
+var last_in_category: Dictionary = {}
+
+
+func model_kind() -> String:
+	return String(weapon_stats.get("model", weapon_id))
+
+
+func select_category(slot: int) -> void:
+	var category: String = Weapons.CATEGORIES[slot]
+	var owned: Array = []
+	for id in Weapons.DATA.keys():
+		if unlocked_weapons.has(id) and String(Weapons.DATA[id].get("category", "")) == category:
+			owned.append(id)
+	if owned.is_empty():
+		feedback_label.text = "%s: нет оружия" % String(Weapons.CATEGORY_NAMES[category])
+		feedback_remaining = 1.0
+		return
+	var target: String = String(owned[0])
+	if String(weapon_stats.get("category", "")) == category:
+		target = String(owned[(owned.find(weapon_id) + 1) % owned.size()])
+	elif owned.has(last_in_category.get(category, "")):
+		target = String(last_in_category[category])
+	last_in_category[category] = target
+	select_weapon(target)
+
+
+const WeaponBlanks = preload("res://weapons/core/weapon_blanks.gd")
+var blank_nodes: Dictionary = {}
+var blank_muzzles: Dictionary = {}
+
+
+func build_blank_models() -> void:
+	for id in Weapons.DATA.keys():
+		if String(Weapons.DATA[id].get("model", id)) != "blank":
+			continue
+		var model: Node3D = WeaponModels.build(String(id), weapon_mesh)
+		if model == null:
+			model = WeaponBlanks.build(String(id))
+			weapon_mesh.add_child(model)
+		model.visible = false
+		blank_nodes[id] = model
+		blank_muzzles[id] = model.get_node("Muzzle")
+
+
+var damage_mult: float = 1.0
+var reload_mult: float = 1.0
+
+
+const WeaponModels = preload("res://weapons/core/weapon_models.gd")

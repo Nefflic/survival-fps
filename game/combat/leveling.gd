@@ -155,14 +155,13 @@ func apply_upgrade(kind: String) -> void:
 
 		"damage":
 			if weapon != null:
-				weapon.set("damage", float(weapon.get("damage")) * 1.1)
+				weapon.set("damage_mult", float(weapon.get("damage_mult")) * 1.1)
+				weapon.call("apply_weapon_stats")
 
 		"reload":
 			if weapon != null:
-				weapon.set(
-					"reload_duration",
-					float(weapon.get("reload_duration")) * 0.9
-				)
+				weapon.set("reload_mult", float(weapon.get("reload_mult")) * 0.9)
+				weapon.call("apply_weapon_stats")
 
 	hide_menu_animated()
 	get_tree().paused = false

@@ -26,6 +26,9 @@ const ROOF_CAP: float = 3.0
 const ROOF_SLOPE: float = ROOF_RISE / (CELL * 0.5 + EAVE_OVERHANG)
 const EAVE_COLOR: Color = Color(0.80, 0.74, 0.62)
 const ROOF_COLOR: Color = Color(0.62, 0.28, 0.18)
+const RoofSkel = preload("res://world/generator/roof_skeleton.gd")
+const ROOF_SKEL: bool = true
+const RS_PAD: float = 0.35
 
 
 static func build_street_skeleton(g) -> bool:
@@ -416,6 +419,8 @@ static func add_roof_surface(g, base: Vector3, tv: PackedVector3Array, color: Co
             var e3: Vector3 = Vector3.UP.cross(out)
             if e3.length() > 0.001:
                 e3 = e3.normalized()
+                if e3.dot(Vector3(1.0, 0.0, 0.37)) < 0.0:
+                    e3 = -e3
             for q in [p0, p1, p2]:
                 var w: Vector3 = base + q
                 if sy > 0.05:
@@ -803,9 +808,82 @@ static func roof_tri(a: Vector3, b: Vector3, c: Vector3, out: Vector3) -> Packed
     return PackedVector3Array([a, b, c])
 
 
-static func add_roof_building(g, polys: Array, y0: float) -> Array:
+static func roof_dbg_probe(un: Array, outers: Array, rects: Array) -> void:
+    var dp := Vector2(-34.55, -76.6)
+    var near: bool = false
+    var in_un: bool = false
+    var in_sm: bool = false
+    var in_rc: bool = false
+    for o in un:
+        var op: PackedVector2Array = o
+        for v in op:
+            if v.distance_to(dp) < 9.0:
+                near = true
+        if Geometry2D.is_point_in_polygon(dp, op):
+            in_un = true
+    for o2 in outers:
+        var op2: PackedVector2Array = o2
+        if Geometry2D.is_point_in_polygon(dp, op2):
+            in_sm = true
+    for r in rects:
+        var rr: Array = r
+        if dp.x >= float(rr[0]) and dp.x <= float(rr[1]) and dp.y >= float(rr[2]) and dp.y <= float(rr[3]):
+            in_rc = true
+    if not (near or in_un or in_sm or in_rc):
+        return
+    print("ROOFDBG point=", dp, " in_union=", in_un, " in_smooth=", in_sm, " in_rects=", in_rc, " rects=", rects)
+    for o3 in un:
+        print("ROOFDBG union_poly=", o3)
+
+
+static func add_roof_building_sk(g, polys: Array, y0: float):
     var outers: Array = roof_smooth(roof_union(polys))
+    var tv := PackedVector3Array()
+    var sv := PackedVector3Array()
+    var fasc: Array = []
+    var eaves: Array = []
+    var up := Vector3.UP
+    for o in outers:
+        var op: PackedVector2Array = o
+        var offs: Array = roof_outers(Geometry2D.offset_polygon(op, EAVE_OVERHANG + RS_PAD, Geometry2D.JOIN_MITER))
+        for q in offs:
+            var qp: PackedVector2Array = q
+            var res: Dictionary = RoofSkel.new().run(qp, ROOF_SLOPE, ROOF_CAP)
+            if bool(res["ok"]):
+                print("ROOFSK ok pts=", qp.size(), " cov=", snappedf(float(res["cov"]), 0.001), " hd=", snappedf(float(res["hd"]), 0.001))
+            if not bool(res["ok"]):
+                print("ROOFSK fallback why=", res["why"], " pts=", qp.size())
+                return null
+            var pl: PackedVector2Array = res["poly"]
+            var rt: PackedVector3Array = res["tris"]
+            for k in range(0, rt.size(), 3):
+                var ta: Vector3 = rt[k]
+                var tb: Vector3 = rt[k + 1]
+                var tc: Vector3 = rt[k + 2]
+                tv.append_array(roof_tri(Vector3(ta.x, y0 + ta.y, ta.z), Vector3(tb.x, y0 + tb.y, tb.z), Vector3(tc.x, y0 + tc.y, tc.z), up))
+            var idx: PackedInt32Array = Geometry2D.triangulate_polygon(pl)
+            for k2 in range(0, idx.size(), 3):
+                var ua: Vector2 = pl[idx[k2]]
+                var ub: Vector2 = pl[idx[k2 + 1]]
+                var uc: Vector2 = pl[idx[k2 + 2]]
+                sv.append_array(roof_tri(Vector3(ua.x, y0, ua.y), Vector3(ub.x, y0, ub.y), Vector3(uc.x, y0, uc.y), Vector3.DOWN))
+            for i3 in range(pl.size()):
+                fasc.append([pl[i3], pl[(i3 + 1) % pl.size()]])
+            eaves.append(pl)
+    if tv.is_empty():
+        return null
+    add_roof_surface(g, Vector3(0.0, ROOF_THICK, 0.0), tv, ROOF_COLOR, true)
+    for fe in fasc:
+        add_fascia(g, fe[0], fe[1], y0, y0 + ROOF_THICK, ROOF_COLOR.darkened(0.15))
+    add_roof_surface(g, Vector3.ZERO, sv, EAVE_COLOR, false)
+    return eaves
+
+
+static func add_roof_building(g, polys: Array, y0: float) -> Array:
+    var un: Array = roof_union(polys)
+    var outers: Array = roof_smooth(un)
     var rects: Array = roof_rects(outers)
+    roof_dbg_probe(un, outers, rects)
     var eaves: Array = []
     var tv := PackedVector3Array()
     var sv := PackedVector3Array()
@@ -976,9 +1054,20 @@ static func build_roofs(g) -> void:
         else:
             polys_by[bi] = (bro[bid] as Array).duplicate()
     var reg: Dictionary = {}
+    var sk_ok: int = 0
+    var sk_fb: int = 0
     for id4 in polys_by.keys():
         var y0: float = float(plan.buildings[int(id4)]["height"])
-        reg[id4] = add_roof_building(g, polys_by[id4], y0)
+        var sk = null
+        if ROOF_SKEL:
+            sk = add_roof_building_sk(g, polys_by[id4], y0)
+        if sk == null:
+            sk_fb += 1
+            reg[id4] = add_roof_building(g, polys_by[id4], y0)
+        else:
+            sk_ok += 1
+            reg[id4] = sk
+    print("ROOFSK built=", sk_ok, " fallback=", sk_fb)
     g.set_meta("roof_polys", reg)
 
 
